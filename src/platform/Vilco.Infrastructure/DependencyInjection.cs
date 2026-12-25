@@ -1,0 +1,192 @@
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
+using Vilco.Application.Common;
+using Vilco.Application.DesignAssets;
+using Vilco.Application.Jobs;
+using Vilco.Application.Organizations;
+using Vilco.Application.Projects;
+using Vilco.Infrastructure.Background;
+using Vilco.Infrastructure.Identity;
+using Vilco.Infrastructure.Messaging;
+using Vilco.Infrastructure.Persistence;
+using Vilco.Infrastructure.Storage;
+
+namespace Vilco.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddVilcoPlatform(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        IHostEnvironment environment)
+    {
+        services.AddSingleton(TimeProvider.System);
+        services.AddDbContext<VilcoDbContext>(options => options.UseSqlServer(
+            Required(configuration, "ConnectionStrings:Vilco"),
+            server => server.EnableRetryOnFailure(maxRetryCount: 4)));
+        services.AddScoped<IVilcoDbContext>(provider => provider.GetRequiredService<VilcoDbContext>());
+
+        services.AddScoped<AccessControl>();
+        services.AddScoped<ActivityRecorder>();
+        services.AddScoped<OrganizationService>();
+        services.AddScoped<ProjectService>();
+        services.AddScoped<DesignAssetService>();
+        services.AddScoped<JobService>();
+        services.AddScoped<IJobHandler, VerifyAssetHandler>();
+        services.AddScoped<IJobHandler, PurgeAssetHandler>();
+        services.AddSingleton(configuration.GetSection("Uploads").Get<UploadLimits>() ?? new UploadLimits());
+
+        AddIdentity(services, configuration, environment);
+        AddStorage(services, configuration, environment);
+        AddMessaging(services, configuration, environment);
+        AddWorkers(services, configuration);
+
+        services.AddHealthChecks()
+            .AddDbContextCheck<VilcoDbContext>("database", tags: ["ready"])
+            .AddCheck<StorageHealthCheck>("storage", tags: ["ready"])
+            .AddCheck<MessagingHealthCheck>("messaging", tags: ["ready"]);
+        return services;
+    }
+
+    private static void AddIdentity(
+        IServiceCollection services,
+        IConfiguration configuration,
+        IHostEnvironment environment)
+    {
+        services.AddIdentityCore<ApplicationUser>(options =>
+            {
+                // Length over composition rules, following current NIST guidance.
+                options.Password.RequiredLength = 12;
+                options.Password.RequireDigit = false;
+                options.Password.RequireLowercase = false;
+                options.Password.RequireUppercase = false;
+                options.Password.RequireNonAlphanumeric = false;
+                options.Password.RequiredUniqueChars = 5;
+                options.User.RequireUniqueEmail = true;
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+            })
+            .AddEntityFrameworkStores<VilcoDbContext>()
+            .AddSignInManager()
+            .AddDefaultTokenProviders();
+        services.Configure<DataProtectionTokenProviderOptions>(options => options.TokenLifespan = TimeSpan.FromHours(2));
+        services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.FromMinutes(1));
+        services.AddScoped<IUserDirectory, UserDirectory>();
+        services.AddScoped<AccountService>();
+
+        var protection = services.AddDataProtection().SetApplicationName("Vilco");
+        if (configuration["DataProtection:KeysDirectory"] is { Length: > 0 } keysDirectory)
+        {
+            protection.PersistKeysToFileSystem(new DirectoryInfo(keysDirectory));
+        }
+
+        var provider = configuration["Email:Provider"];
+        if (provider != "Pickup" || !AllowsLocalProviders(environment))
+        {
+            throw new InvalidOperationException(
+                $"Email provider '{provider}' is not available in {environment.EnvironmentName}.");
+        }
+
+        services.AddSingleton<IAccountEmailSender>(services => new PickupDirectoryEmailSender(
+            Path.Combine(environment.ContentRootPath, Required(configuration, "Email:PickupDirectory")),
+            Required(configuration, "App:PublicUrl"),
+            services.GetRequiredService<TimeProvider>()));
+    }
+
+    private static void AddStorage(
+        IServiceCollection services,
+        IConfiguration configuration,
+        IHostEnvironment environment)
+    {
+        services.AddSingleton<IContentLinkService, ContentLinkService>();
+        switch (configuration["Storage:Provider"])
+        {
+            case "S3":
+                foreach (var setting in new[] { "ServiceUrl", "Bucket", "AccessKey", "SecretKey" })
+                {
+                    Required(configuration, $"Storage:S3:{setting}");
+                }
+
+                var options = configuration.GetSection("Storage:S3").Get<S3Options>()!;
+                services.AddSingleton<IObjectStorage>(_ => new S3ObjectStorage(options));
+                break;
+            case "Local" when AllowsLocalProviders(environment):
+                var directory = Path.Combine(
+                    environment.ContentRootPath,
+                    Required(configuration, "Storage:LocalDirectory"));
+                services.AddSingleton<IObjectStorage>(_ => new LocalObjectStorage(directory));
+                break;
+            case var other:
+                throw new InvalidOperationException(
+                    $"Storage provider '{other}' is not available in {environment.EnvironmentName}.");
+        }
+    }
+
+    private static void AddMessaging(
+        IServiceCollection services,
+        IConfiguration configuration,
+        IHostEnvironment environment)
+    {
+        switch (configuration["Messaging:Provider"])
+        {
+            case "RabbitMq":
+                var uri = Required(configuration, "Messaging:RabbitMqUri");
+                services.AddSingleton<IEventPublisher>(_ => new RabbitMqEventPublisher(uri));
+                break;
+            case "Log" when AllowsLocalProviders(environment):
+                services.AddSingleton<IEventPublisher, LoggingEventPublisher>();
+                break;
+            case var other:
+                throw new InvalidOperationException(
+                    $"Messaging provider '{other}' is not available in {environment.EnvironmentName}.");
+        }
+    }
+
+    private static void AddWorkers(IServiceCollection services, IConfiguration configuration)
+    {
+        var options = configuration.GetSection("Workers").Get<WorkerOptions>() ?? new WorkerOptions();
+        services.AddSingleton(options);
+        services.AddSingleton<JobRunner>();
+        services.AddSingleton<OutboxDispatcher>();
+        if (options.Enabled)
+        {
+            services.AddHostedService<PlatformWorker>();
+        }
+    }
+
+    // Local providers skip durability and delivery guarantees, so other environments refuse to start with them.
+    private static bool AllowsLocalProviders(IHostEnvironment environment) =>
+        environment.IsDevelopment() || environment.IsEnvironment("Testing");
+
+    private static string Required(IConfiguration configuration, string key) =>
+        configuration[key] is { Length: > 0 } value
+            ? value
+            : throw new InvalidOperationException($"Configuration value '{key}' is required.");
+
+    private sealed class StorageHealthCheck(IObjectStorage storage) : IHealthCheck
+    {
+        public async Task<HealthCheckResult> CheckHealthAsync(
+            HealthCheckContext context,
+            CancellationToken cancellationToken = default)
+        {
+            await storage.CheckAsync(cancellationToken);
+            return HealthCheckResult.Healthy();
+        }
+    }
+
+    private sealed class MessagingHealthCheck(IEventPublisher publisher) : IHealthCheck
+    {
+        public async Task<HealthCheckResult> CheckHealthAsync(
+            HealthCheckContext context,
+            CancellationToken cancellationToken = default)
+        {
+            await publisher.CheckAsync(cancellationToken);
+            return HealthCheckResult.Healthy();
+        }
+    }
+}

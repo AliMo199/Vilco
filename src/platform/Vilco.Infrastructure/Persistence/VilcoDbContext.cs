@@ -1,0 +1,178 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using Vilco.Application.Common;
+using Vilco.Domain.DesignAssets;
+using Vilco.Domain.Jobs;
+using Vilco.Domain.Operations;
+using Vilco.Domain.Organizations;
+using Vilco.Domain.Projects;
+using Vilco.Infrastructure.Identity;
+
+namespace Vilco.Infrastructure.Persistence;
+
+public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
+    : IdentityUserContext<ApplicationUser, Guid>(options), IVilcoDbContext
+{
+    public DbSet<Organization> Organizations => Set<Organization>();
+
+    public DbSet<Project> Projects => Set<Project>();
+
+    public DbSet<DesignAsset> DesignAssets => Set<DesignAsset>();
+
+    public DbSet<PlatformJob> Jobs => Set<PlatformJob>();
+
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+
+    public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        // SQL Server drops DateTimeKind, so restore UTC on every read.
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+        configurationBuilder.Properties<OrganizationRole>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<ProjectStatus>().HaveConversion<string>().HaveMaxLength(30);
+        configurationBuilder.Properties<GenerationScope>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<AssetProcessingStatus>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<JobStatus>().HaveConversion<string>().HaveMaxLength(20);
+    }
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+
+        builder.Entity<ApplicationUser>(user =>
+        {
+            user.ToTable("Users");
+            user.Property(entity => entity.DisplayName).HasMaxLength(ApplicationUser.DisplayNameMaxLength);
+            user.HasIndex(entity => entity.NormalizedEmail).IsUnique().HasFilter("[NormalizedEmail] IS NOT NULL");
+        });
+        builder.Entity<IdentityUserClaim<Guid>>().ToTable("UserClaims");
+        builder.Entity<IdentityUserLogin<Guid>>().ToTable("UserLogins");
+        builder.Entity<IdentityUserToken<Guid>>().ToTable("UserTokens");
+
+        builder.Entity<Organization>(organization =>
+        {
+            organization.Property(entity => entity.Id).ValueGeneratedNever();
+            organization.Property(entity => entity.Name).HasMaxLength(Organization.NameMaxLength);
+            organization.Property(entity => entity.RowVersion).IsRowVersion();
+            organization.HasMany(entity => entity.Members)
+                .WithOne()
+                .HasForeignKey(member => member.OrganizationId)
+                .OnDelete(DeleteBehavior.Cascade);
+            organization.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(entity => entity.CreatedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<OrganizationMember>(member =>
+        {
+            member.ToTable("OrganizationMembers");
+            member.HasKey(entity => new { entity.OrganizationId, entity.UserId });
+            member.HasIndex(entity => entity.UserId);
+            member.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(entity => entity.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Project>(project =>
+        {
+            project.Property(entity => entity.Id).ValueGeneratedNever();
+            project.Property(entity => entity.Name).HasMaxLength(Project.NameMaxLength);
+            project.Property(entity => entity.Description).HasMaxLength(Project.DescriptionMaxLength);
+            project.Property(entity => entity.RowVersion).IsRowVersion();
+            project.HasIndex(entity => new { entity.OrganizationId, entity.UpdatedAtUtc });
+            project.HasOne<Organization>()
+                .WithMany()
+                .HasForeignKey(entity => entity.OrganizationId)
+                .OnDelete(DeleteBehavior.Restrict);
+            project.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(entity => entity.CreatedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<DesignAsset>(asset =>
+        {
+            asset.Property(entity => entity.Id).ValueGeneratedNever();
+            asset.Property(entity => entity.OriginalFileName).HasMaxLength(DesignAsset.FileNameMaxLength);
+            asset.Property(entity => entity.MediaType).HasMaxLength(50);
+            asset.Property(entity => entity.Sha256).HasMaxLength(64).IsUnicode(false).IsFixedLength();
+            asset.Property(entity => entity.StorageKey).HasMaxLength(300);
+            asset.Property(entity => entity.RowVersion).IsRowVersion();
+            asset.HasIndex(entity => new { entity.ProjectId, entity.Sha256 })
+                .IsUnique()
+                .HasFilter("[DeletedAtUtc] IS NULL");
+            asset.HasIndex(entity => new { entity.ProjectId, entity.CreatedAtUtc });
+            asset.HasOne<Project>()
+                .WithMany()
+                .HasForeignKey(entity => entity.ProjectId)
+                .OnDelete(DeleteBehavior.Restrict);
+            asset.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(entity => entity.UploadedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<PlatformJob>(job =>
+        {
+            job.ToTable("PlatformJobs");
+            job.Property(entity => entity.Id).ValueGeneratedNever();
+            job.Property(entity => entity.Type).HasMaxLength(60);
+            job.Property(entity => entity.IdempotencyKey).HasMaxLength(200);
+            job.Property(entity => entity.LeaseOwner).HasMaxLength(100);
+            job.Property(entity => entity.FailureCode).HasMaxLength(60);
+            job.Property(entity => entity.FailureSummary).HasMaxLength(PlatformJob.FailureSummaryMaxLength);
+            job.Property(entity => entity.CorrelationId).HasMaxLength(64);
+            job.Property(entity => entity.RowVersion).IsRowVersion();
+            job.HasIndex(entity => entity.IdempotencyKey).IsUnique();
+            job.HasIndex(entity => new { entity.Status, entity.AvailableAtUtc });
+            job.HasIndex(entity => new { entity.ProjectId, entity.CreatedAtUtc });
+            job.HasOne<Project>()
+                .WithMany()
+                .HasForeignKey(entity => entity.ProjectId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<OutboxMessage>(message =>
+        {
+            message.Property(entity => entity.Id).ValueGeneratedNever();
+            message.Property(entity => entity.Type).HasMaxLength(100);
+            message.Property(entity => entity.CorrelationId).HasMaxLength(64);
+            message.Property(entity => entity.LastError).HasMaxLength(OutboxMessage.LastErrorMaxLength);
+            message.HasIndex(entity => entity.NextAttemptAtUtc).HasFilter("[DispatchedAtUtc] IS NULL");
+        });
+
+        // No foreign keys: audit history must survive deletion of the things it describes.
+        builder.Entity<AuditEvent>(entry =>
+        {
+            entry.Property(entity => entity.Id).ValueGeneratedNever();
+            entry.Property(entity => entity.Action).HasMaxLength(100);
+            entry.Property(entity => entity.ResourceType).HasMaxLength(60);
+            entry.Property(entity => entity.CorrelationId).HasMaxLength(64);
+            entry.Property(entity => entity.MetadataJson).HasMaxLength(2000);
+            entry.HasIndex(entity => new { entity.ProjectId, entity.OccurredAtUtc });
+            entry.HasIndex(entity => new { entity.OrganizationId, entity.OccurredAtUtc });
+        });
+    }
+
+    private sealed class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(
+        value => value,
+        value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
+}
+
+/// <summary>Used only by the EF Core command-line tools.</summary>
+public sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<VilcoDbContext>
+{
+    public VilcoDbContext CreateDbContext(string[] args)
+    {
+        var connection = Environment.GetEnvironmentVariable("ConnectionStrings__Vilco")
+            ?? "Server=(localdb)\\MSSQLLocalDB;Database=VilcoDev;Integrated Security=true;TrustServerCertificate=true";
+        return new VilcoDbContext(
+            new DbContextOptionsBuilder<VilcoDbContext>().UseSqlServer(connection).Options);
+    }
+}

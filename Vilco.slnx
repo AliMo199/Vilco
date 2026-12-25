@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/platform/Vilco.Domain/Vilco.Domain.csproj" />
+    <Project Path="src/platform/Vilco.Application/Vilco.Application.csproj" />
+    <Project Path="src/platform/Vilco.Infrastructure/Vilco.Infrastructure.csproj" />
+    <Project Path="src/platform/Vilco.Api/Vilco.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Vilco.UnitTests/Vilco.UnitTests.csproj" />
+    <Project Path="tests/Vilco.IntegrationTests/Vilco.IntegrationTests.csproj" />
+  </Folder>
+</Solution>
