@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --color-ink: #14213d;
+  --color-muted: #52607a;
+  --color-line: #d8dee9;
+  --color-paper: #f6f8fb;
+  --color-accent: #1f4fd8;
+  --color-accent-strong: #173da8;
+}
+
+@layer base {
+  body {
+    @apply bg-paper text-ink antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+}

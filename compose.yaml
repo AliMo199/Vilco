@@ -1,0 +1,58 @@
+# Local dependencies only. Ports bind to loopback, and credentials come from .env
+# (create it with: node scripts/init-env.mjs).
+name: vilco
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${VILCO_SQL_PASSWORD:?run node scripts/init-env.mjs}
+      MSSQL_MEMORY_LIMIT_MB: "2048"
+    ports:
+      - "127.0.0.1:${VILCO_SQL_PORT:-14330}:1433"
+    volumes:
+      - sqlserver-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  rabbitmq:
+    image: rabbitmq:4.2-management
+    hostname: vilco-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: vilco
+      RABBITMQ_DEFAULT_PASS: ${VILCO_RABBITMQ_PASSWORD:?run node scripts/init-env.mjs}
+    ports:
+      - "127.0.0.1:${VILCO_RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${VILCO_RABBITMQ_UI_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  # MinIO no longer publishes community images. See docs/adr/0004-local-object-storage.md.
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: vilco
+      MINIO_ROOT_PASSWORD: ${VILCO_MINIO_PASSWORD:?run node scripts/init-env.mjs}
+    ports:
+      - "127.0.0.1:${VILCO_MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${VILCO_MINIO_UI_PORT:-9001}:9001"
+    volumes:
+      - minio-data:/data
+
+volumes:
+  sqlserver-data:
+  rabbitmq-data:
+  minio-data:
