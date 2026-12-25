@@ -50,7 +50,7 @@ Run on 2026-12-26 on Windows 11 with .NET SDK 11.0.101, Node.js 26.15.1 and Pyth
 | `dotnet format Vilco.slnx --verify-no-changes` | No changes |
 | `dotnet ef migrations has-pending-model-changes` | None |
 | `node scripts/test-services.mjs` | 93 passed, 0 skipped (41 unit, 52 integration) on the Docker services |
-| `ruff check`, `mypy` (strict), `pytest` in `services` | Clean, clean, 35 passed (12 with real OCR and image decoding, 23 for the AI adapters) |
+| `ruff check`, `mypy` (strict), `pytest` in `services` | Clean, clean, 35 passed (16 for image decoding, OCR and rules, 19 for the AI adapters) |
 | `npm audit`, `npm run lint`, `npm run build` | 0 vulnerabilities, clean, built |
 | `npm test` | 8 passed |
 | `npm run e2e` | 8 passed (4 flows on desktop and mobile Chromium, with axe WCAG A/AA scans) |
