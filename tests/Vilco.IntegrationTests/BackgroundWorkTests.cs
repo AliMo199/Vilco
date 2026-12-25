@@ -114,7 +114,10 @@ public sealed class BackgroundWorkTests(PlatformFixture platform)
         await user.UploadAsync(projectId, Samples.Png());
 
         var failing = new RecordingPublisher(fail: true);
-        await CreateDispatcher(failing).DispatchBatchAsync(Token);
+        while (await CreateDispatcher(failing).DispatchBatchAsync(Token) > 0)
+        {
+        }
+
         await platform.WithDatabaseAsync(database => database.OutboxMessages
             .Where(message => message.ProjectId == projectId)
             .ExecuteUpdateAsync(update => update.SetProperty(message => message.NextAttemptAtUtc, DateTime.UnixEpoch), Token));

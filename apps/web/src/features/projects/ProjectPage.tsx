@@ -5,6 +5,7 @@ import { Badge, Button, ErrorNotice, Loading, Notice, PageHeading } from "../../
 import { api } from "../../lib/api";
 import { useOrganizations } from "../../lib/session";
 import { type ActivityEntry, hasRole, type Page, type Project } from "../../lib/types";
+import { AnalysisPanel } from "../analysis/AnalysisPanel";
 import { DesignLibrary } from "../design-assets/DesignLibrary";
 import { describeAction, formatDate, scopeLabels, statusLabels } from "./labels";
 import { ProjectForm } from "./ProjectForm";
@@ -77,6 +78,7 @@ export function ProjectPage() {
   const project = useQuery({
     queryKey: ["project", projectId],
     queryFn: () => api<Project>("GET", `/projects/${projectId}`),
+    refetchInterval: (query) => (query.state.data?.status === "Processing" ? 1500 : false),
   });
 
   if (project.isPending) {
@@ -127,7 +129,8 @@ export function ProjectPage() {
           </Button>
         </section>
       )}
-      <DesignLibrary projectId={current.id} canEdit={canEdit} />
+      <DesignLibrary projectId={current.id} canEdit={canEdit && current.status !== "Processing"} />
+      <AnalysisPanel project={current} canEdit={canEdit} canAllow={hasRole(role, "Admin")} />
       <Activity projectId={current.id} />
       {!isArchived && hasRole(role, "Admin") && <ArchiveButton project={current} />}
     </div>

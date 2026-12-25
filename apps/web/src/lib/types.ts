@@ -81,6 +81,110 @@ export interface ContentLink {
   expiresAtUtc: string;
 }
 
+export type AnalysisMode = "Local" | "External";
+export type AnalysisRunStatus = "Running" | "Completed" | "Failed" | "Cancelled";
+export type ScreenStatus = "Pending" | "Ready" | "Failed" | "Cancelled";
+export type ReviewStatus = "Pending" | "Accepted" | "Rejected" | "NeedsClarification";
+export type EvidenceStatus =
+  | "Observed"
+  | "Inferred"
+  | "UserConfirmed"
+  | "ManuallyEdited"
+  | "Unknown"
+  | "Conflicted";
+
+export interface AnalysisOptions {
+  externalProvider: { provider: string; model: string } | null;
+  externalAllowed: boolean;
+  maxScreensPerRun: number;
+  maxCostPerRunUsd: number;
+}
+
+export interface AnalysisRunSummary {
+  id: string;
+  mode: AnalysisMode;
+  provider: string | null;
+  model: string | null;
+  status: AnalysisRunStatus;
+  failureSummary: string | null;
+  createdAtUtc: string;
+  completedAtUtc: string | null;
+}
+
+export interface ScreenSummary {
+  id: string;
+  assetId: string;
+  name: string;
+  purpose: string;
+  width: number;
+  height: number;
+  status: ScreenStatus;
+  failureSummary: string | null;
+  reviewStatus: ReviewStatus;
+  elementCount: number;
+  pendingCount: number;
+}
+
+export interface DesignToken {
+  id: string;
+  category: "color" | "typography" | "radius";
+  name: string;
+  value: string;
+  usageCount: number;
+  isEdited: boolean;
+  reviewStatus: ReviewStatus;
+  rowVersion: string;
+}
+
+export interface ScreenLink {
+  id: string;
+  fromScreenId: string;
+  elementId: string;
+  elementName: string;
+  toScreenId: string;
+  reason: string;
+  reviewStatus: ReviewStatus;
+  rowVersion: string;
+}
+
+export interface AnalysisRun {
+  run: AnalysisRunSummary;
+  isEditable: boolean;
+  estimatedCostUsd: number;
+  screens: ScreenSummary[];
+  tokens: DesignToken[];
+  links: ScreenLink[];
+  sharedPatterns: { type: string; text: string; screenIds: string[] }[];
+}
+
+/** Fractions of the screen size. */
+export interface Bounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface DesignElement {
+  id: string;
+  parentId: string | null;
+  type: string;
+  name: string;
+  text: string | null;
+  bounds: Bounds;
+  evidenceStatus: EvidenceStatus;
+  confidence: "low" | "medium" | "high" | null;
+  reviewStatus: ReviewStatus;
+  rowVersion: string;
+}
+
+export interface ScreenDetail {
+  screen: ScreenSummary;
+  warnings: string[];
+  elements: DesignElement[];
+  rowVersion: string;
+}
+
 export interface Page<T> {
   items: T[];
   pageNumber: number;

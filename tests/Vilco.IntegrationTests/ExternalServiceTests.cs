@@ -1,7 +1,10 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using RabbitMQ.Client;
+using Vilco.Application.Analysis;
+using Vilco.Application.DesignAssets;
 using Vilco.Domain.Operations;
+using Vilco.Infrastructure.Analysis;
 using Vilco.Infrastructure.Messaging;
 using Vilco.Infrastructure.Storage;
 
@@ -81,6 +84,45 @@ public sealed class ExternalServiceTests
         Assert.Equal(message.Id.ToString(), envelope["eventId"]!.ToString());
         Assert.Equal(1, envelope["schemaVersion"]!.GetValue<int>());
         Assert.Equal("a1", envelope["data"]!["assetId"]!.ToString());
+    }
+
+    [Fact]
+    public async Task Python_services_match_the_contracts()
+    {
+        using var client = new HttpClient { BaseAddress = new Uri(Setting("VILCO_TEST_DESIGN_URL")) };
+        client.DefaultRequestHeaders.Add(ServiceClient.KeyHeader, Setting("VILCO_TEST_SERVICE_KEY"));
+        var processor = new DesignProcessorClient(client);
+
+        var image = await processor.NormalizeAsync(new MemoryStream(Samples.DrawnPng(400, 300)), Token);
+        Assert.Equal((400, 300), (image.Width, image.Height));
+        Assert.Equal("image/png", ImageInspector.Inspect(new MemoryStream(image.NormalizedPng))!.MediaType);
+        Assert.Equal("image/webp", ImageInspector.Inspect(new MemoryStream(image.ThumbnailWebp))!.MediaType);
+
+        var observation = await processor.ObserveAsync(new MemoryStream(image.NormalizedPng), Token);
+        Assert.Contains(observation.Observations.Regions, region => region.Fill == "#1f4fd8");
+        Assert.NotEmpty(observation.LocalAnalysis.Elements);
+        Assert.Empty(AnalysisRules.FindProblems(observation.LocalAnalysis));
+
+        var screenId = Guid.NewGuid();
+        var comparison = await processor.CompareAsync(
+            [new CrossScreenInput(screenId, observation.Observations, observation.LocalAnalysis)],
+            Token);
+        Assert.Contains(comparison.Tokens, token => token is { Name: "accent", Value: "#1f4fd8" });
+
+        // A valid header with no image behind it.
+        await Assert.ThrowsAsync<UndecodableImageException>(
+            () => processor.NormalizeAsync(new MemoryStream(Samples.Png()), Token));
+    }
+
+    [Fact]
+    public async Task Ai_orchestrator_reports_its_provider()
+    {
+        using var client = new HttpClient { BaseAddress = new Uri(Setting("VILCO_TEST_AI_URL")) };
+        var orchestrator = new AiOrchestratorClient(client);
+        await Assert.ThrowsAsync<HttpRequestException>(() => orchestrator.GetProviderAsync(Token));
+
+        client.DefaultRequestHeaders.Add(ServiceClient.KeyHeader, Setting("VILCO_TEST_SERVICE_KEY"));
+        await orchestrator.GetProviderAsync(Token);
     }
 
     private static string Setting(string name)

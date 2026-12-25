@@ -5,11 +5,13 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Vilco.Application.Analysis;
 using Vilco.Application.Common;
 using Vilco.Application.DesignAssets;
 using Vilco.Application.Jobs;
 using Vilco.Application.Organizations;
 using Vilco.Application.Projects;
+using Vilco.Infrastructure.Analysis;
 using Vilco.Infrastructure.Background;
 using Vilco.Infrastructure.Identity;
 using Vilco.Infrastructure.Messaging;
@@ -39,11 +41,17 @@ public static class DependencyInjection
         services.AddScoped<JobService>();
         services.AddScoped<IJobHandler, VerifyAssetHandler>();
         services.AddScoped<IJobHandler, PurgeAssetHandler>();
+        services.AddScoped<AnalysisService>();
+        services.AddScoped<AnalysisArtifacts>();
+        services.AddScoped<IJobHandler, AnalyzeScreenHandler>();
+        services.AddScoped<IJobHandler, FinalizeAnalysisHandler>();
+        services.AddSingleton(configuration.GetSection("Analysis").Get<AnalysisLimits>() ?? new AnalysisLimits());
         services.AddSingleton(configuration.GetSection("Uploads").Get<UploadLimits>() ?? new UploadLimits());
 
         AddIdentity(services, configuration, environment);
         AddStorage(services, configuration, environment);
         AddMessaging(services, configuration, environment);
+        AddAnalysisServices(services, configuration);
         AddWorkers(services, configuration);
 
         services.AddHealthChecks()
@@ -145,6 +153,30 @@ public static class DependencyInjection
                 throw new InvalidOperationException(
                     $"Messaging provider '{other}' is not available in {environment.EnvironmentName}.");
         }
+    }
+
+    private static void AddAnalysisServices(IServiceCollection services, IConfiguration configuration)
+    {
+        const long maxResponseBytes = 200 * 1024 * 1024;
+        var key = Required(configuration, "Services:Key");
+        var designProcessorUrl = new Uri(Required(configuration, "Services:DesignProcessorUrl"));
+        var aiOrchestratorUrl = new Uri(Required(configuration, "Services:AiOrchestratorUrl"));
+        services.AddSingleton<IModelExecutionLog, ModelExecutionLog>();
+        services.AddHttpClient<IDesignProcessor, DesignProcessorClient>(client =>
+        {
+            client.BaseAddress = designProcessorUrl;
+            client.Timeout = TimeSpan.FromSeconds(110);
+            client.MaxResponseContentBufferSize = maxResponseBytes;
+            client.DefaultRequestHeaders.Add(ServiceClient.KeyHeader, key);
+        });
+
+        // Up to six provider requests: two rounds of three attempts. The job's own timeout is the real limit.
+        services.AddHttpClient<IAiOrchestrator, AiOrchestratorClient>(client =>
+        {
+            client.BaseAddress = aiOrchestratorUrl;
+            client.Timeout = TimeSpan.FromMinutes(8);
+            client.DefaultRequestHeaders.Add(ServiceClient.KeyHeader, key);
+        });
     }
 
     private static void AddWorkers(IServiceCollection services, IConfiguration configuration)

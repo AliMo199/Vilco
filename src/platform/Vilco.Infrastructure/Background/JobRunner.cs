@@ -13,10 +13,10 @@ namespace Vilco.Infrastructure.Background;
 /// </summary>
 public sealed partial class JobRunner(IServiceScopeFactory scopes, TimeProvider clock, ILogger<JobRunner> logger)
 {
-    private static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(3);
+    // Longer than every handler's timeout, so a running handler never outlives its lease.
+    private static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(10);
 
-    // Shorter than the lease, so a running handler never outlives it.
-    private static readonly TimeSpan HandlerTimeout = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan NotReadyDelay = TimeSpan.FromSeconds(1);
 
     private readonly string _owner = $"{Environment.MachineName}:{Guid.NewGuid():N}";
 
@@ -56,7 +56,7 @@ public sealed partial class JobRunner(IServiceScopeFactory scopes, TimeProvider 
                 }
 
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeout.CancelAfter(HandlerTimeout);
+                timeout.CancelAfter(handler.Timeout);
                 await handler.ExecuteAsync(job, timeout.Token);
                 job.Succeed(NowUtc);
             }
@@ -121,6 +121,11 @@ public sealed partial class JobRunner(IServiceScopeFactory scopes, TimeProvider 
         {
             job.Cancel(NowUtc);
         }
+        else if (exception is JobNotReadyException)
+        {
+            job.Defer(NotReadyDelay, NowUtc);
+            retrying = true;
+        }
         else if (exception is PermanentJobException permanent)
         {
             LogFailed(exception, job.Type, job.AttemptCount);
@@ -129,9 +134,10 @@ public sealed partial class JobRunner(IServiceScopeFactory scopes, TimeProvider 
         else
         {
             LogFailed(exception, job.Type, job.AttemptCount);
+            var known = exception as TransientJobException;
             retrying = job.RetryOrFail(
-                "worker_error",
-                "The operation failed unexpectedly.",
+                known?.Code ?? "worker_error",
+                known?.Message ?? "The operation failed unexpectedly.",
                 RetryDelay(job.AttemptCount),
                 NowUtc);
         }

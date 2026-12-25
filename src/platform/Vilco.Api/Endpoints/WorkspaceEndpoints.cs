@@ -6,6 +6,7 @@ using Vilco.Application.DesignAssets;
 using Vilco.Application.Jobs;
 using Vilco.Application.Organizations;
 using Vilco.Application.Projects;
+using Vilco.Domain.DesignAssets;
 
 namespace Vilco.Api.Endpoints;
 
@@ -144,8 +145,10 @@ public static class WorkspaceEndpoints
             Guid projectId,
             Guid assetId,
             DesignAssetService service,
-            CancellationToken token) =>
-            TypedResults.Ok(await service.CreateLinkAsync(projectId, assetId, token))).WithName("CreateContentLink");
+            CancellationToken token,
+            AssetVariantKind variant = AssetVariantKind.Thumbnail) =>
+            TypedResults.Ok(await service.CreateLinkAsync(projectId, assetId, variant, token)))
+            .WithName("CreateContentLink");
 
         api.MapGet("/content/{token}", OpenContentAsync)
             .WithTags("Design assets")

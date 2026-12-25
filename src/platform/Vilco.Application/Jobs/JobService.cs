@@ -47,9 +47,9 @@ public sealed class JobService(
     public async Task<JobDto> CancelAsync(Guid jobId, CancellationToken cancellationToken)
     {
         var (job, organizationId) = await FindAsync(jobId, OrganizationRole.Member, cancellationToken);
-        if (job.Type == JobTypes.PurgeAsset)
+        if (job.Type is not (JobTypes.VerifyAsset or JobTypes.AnalyzeScreen))
         {
-            throw new ConflictException("not_cancellable", "Deletion cannot be cancelled.");
+            throw new ConflictException("not_cancellable", "This job cannot be cancelled on its own.");
         }
 
         job.RequestCancellation(clock.GetUtcNow().UtcDateTime);

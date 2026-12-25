@@ -10,7 +10,7 @@ const buttonStyles = {
 export type ButtonVariant = keyof typeof buttonStyles;
 
 export function buttonClass(variant: ButtonVariant = "primary"): string {
-  return `inline-flex min-h-10 items-center justify-center rounded-md px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${buttonStyles[variant]}`;
+  return `inline-flex min-h-10 items-center justify-center rounded-md px-4 text-sm font-medium transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-60 ${buttonStyles[variant]}`;
 }
 
 export function Button({

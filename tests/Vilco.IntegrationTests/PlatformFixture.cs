@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -5,8 +7,10 @@ using System.Text.Json.Nodes;
 using System.Web;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Vilco.Application.Analysis;
 using Vilco.Infrastructure.Background;
 using Vilco.Infrastructure.Persistence;
 
@@ -32,6 +36,8 @@ public sealed class PlatformFixture : WebApplicationFactory<Program>, IAsyncLife
         Environment.GetEnvironmentVariable("VILCO_TEST_SQL")
             ?? "Server=(localdb)\\MSSQLLocalDB;Database={0};Integrated Security=true;TrustServerCertificate=true",
         $"VilcoTests_{Guid.NewGuid():N}");
+
+    public FakeAnalysisServices Analysis { get; } = new();
 
     public string MailDirectory => Path.Combine(_workDirectory, "mail");
 
@@ -127,12 +133,20 @@ public sealed class PlatformFixture : WebApplicationFactory<Program>, IAsyncLife
         builder.UseSetting("Messaging:Provider", "Log");
         builder.UseSetting("Email:Provider", "Pickup");
         builder.UseSetting("Email:PickupDirectory", MailDirectory);
+        builder.UseSetting("Services:Key", "tests");
+        builder.UseSetting("Services:DesignProcessorUrl", "http://unused.invalid");
+        builder.UseSetting("Services:AiOrchestratorUrl", "http://unused.invalid");
         builder.UseSetting("Workers:Enabled", "false");
         builder.UseSetting("Logging:LogLevel:Default", "None");
         builder.UseSetting("Logging:LogLevel:Microsoft.AspNetCore", "None");
         builder.UseSetting("Logging:LogLevel:Microsoft.EntityFrameworkCore", "None");
         builder.UseSetting("RateLimits:AuthPerMinute", "100000");
         builder.UseSetting("Uploads:MaxFileBytes", "1048576");
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IDesignProcessor>(Analysis);
+            services.AddSingleton<IAiOrchestrator>(Analysis);
+        });
     }
 }
 
@@ -192,6 +206,36 @@ public sealed class TestUser(HttpClient client)
 
 public static class Samples
 {
+    /// <summary>A real, decodable PNG: a blue rectangle on white.</summary>
+    public static byte[] DrawnPng(int width, int height)
+    {
+        var rows = new MemoryStream();
+        using (var compressor = new ZLibStream(rows, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            for (var y = 0; y < height; y++)
+            {
+                compressor.WriteByte(0);
+                for (var x = 0; x < width; x++)
+                {
+                    var isInside = x >= width / 4 && x < width * 3 / 4 && y >= height / 3 && y < height / 2;
+                    compressor.Write(isInside ? [0x1F, 0x4F, 0xD8] : [0xFF, 0xFF, 0xFF]);
+                }
+            }
+        }
+
+        var header = new byte[13];
+        BinaryPrimitives.WriteInt32BigEndian(header, width);
+        BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), height);
+        (header[8], header[9]) = (8, 2);
+        return
+        [
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            .. Chunk("IHDR"u8, header),
+            .. Chunk("IDAT"u8, rows.ToArray()),
+            .. Chunk("IEND"u8, []),
+        ];
+    }
+
     /// <summary>A PNG header plus random bytes, so each sample has a different hash.</summary>
     public static byte[] Png(int width = 1440, int height = 900, int padding = 64)
     {
@@ -205,5 +249,25 @@ public static class Samples
         var tail = new byte[padding];
         Random.Shared.NextBytes(tail);
         return [.. header, .. tail];
+    }
+
+    private static byte[] Chunk(ReadOnlySpan<byte> type, byte[] data)
+    {
+        byte[] body = [.. type, .. data];
+        var length = new byte[4];
+        BinaryPrimitives.WriteInt32BigEndian(length, data.Length);
+        var checksum = uint.MaxValue;
+        foreach (var value in body)
+        {
+            checksum ^= value;
+            for (var bit = 0; bit < 8; bit++)
+            {
+                checksum = (checksum & 1) == 1 ? (checksum >> 1) ^ 0xEDB88320 : checksum >> 1;
+            }
+        }
+
+        var trailer = new byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(trailer, ~checksum);
+        return [.. length, .. body, .. trailer];
     }
 }

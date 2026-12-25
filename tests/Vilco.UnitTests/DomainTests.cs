@@ -1,3 +1,4 @@
+using Vilco.Domain.Analysis;
 using Vilco.Domain.Common;
 using Vilco.Domain.Jobs;
 using Vilco.Domain.Organizations;
@@ -74,6 +75,32 @@ public sealed class DomainTests
         Assert.Throws<DomainRuleException>(() => project.Update("New", "", GenerationScope.Ui, Now));
         Assert.Throws<DomainRuleException>(project.EnsureDesignChangeAllowed);
     }
+
+    [Fact]
+    public void Element_evidence_reflects_what_the_user_did()
+    {
+        var bounds = new ElementBounds(0.1, 0.1, 0.2, 0.2);
+        var element = DesignElement.FromAnalysis(
+            Guid.NewGuid(), Guid.NewGuid(), null, "save", 0, "button", "Save", null, bounds, EvidenceStatus.Inferred, "low");
+        Assert.Equal(EvidenceStatus.Inferred, element.EvidenceStatus);
+
+        element.Review("button", "Save", null, bounds, ReviewStatus.Accepted);
+        Assert.Equal(EvidenceStatus.UserConfirmed, element.EvidenceStatus);
+
+        element.Review("link", "Save", null, bounds, ReviewStatus.Pending);
+        Assert.Equal(EvidenceStatus.ManuallyEdited, element.EvidenceStatus);
+        Assert.Equal(EvidenceStatus.Inferred, element.OriginEvidence);
+    }
+
+    [Theory]
+    [InlineData(0, 0, 1, 1, true)]
+    [InlineData(0.5, 0.5, 0.6, 0.1, false)]
+    [InlineData(-0.1, 0, 0.5, 0.5, false)]
+    [InlineData(0, 0, 0, 0.5, false)]
+    [InlineData(double.NaN, 0, 0.5, 0.5, false)]
+    [InlineData(0, 0, double.PositiveInfinity, 0.5, false)]
+    public void Element_bounds_stay_inside_the_screen(double x, double y, double width, double height, bool valid) =>
+        Assert.Equal(valid, new ElementBounds(x, y, width, height).IsValid);
 
     [Fact]
     public void Queued_job_cancels_immediately_and_only_once()

@@ -8,6 +8,8 @@ public sealed record WorkerOptions
     public bool Enabled { get; init; } = true;
 
     public int PollIntervalMilliseconds { get; init; } = 1000;
+
+    public int Concurrency { get; init; } = 4;
 }
 
 /// <summary>
@@ -21,8 +23,10 @@ public sealed partial class PlatformWorker(
     ILogger<PlatformWorker> logger) : BackgroundService
 {
     protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.WhenAll(
-        PollAsync(jobs.RunNextAsync, stoppingToken),
-        PollAsync(async token => await outbox.DispatchBatchAsync(token) > 0, stoppingToken));
+    [
+        .. Enumerable.Range(0, options.Concurrency).Select(_ => PollAsync(jobs.RunNextAsync, stoppingToken)),
+        PollAsync(async token => await outbox.DispatchBatchAsync(token) > 0, stoppingToken),
+    ]);
 
     private async Task PollAsync(Func<CancellationToken, Task<bool>> runAsync, CancellationToken stoppingToken)
     {

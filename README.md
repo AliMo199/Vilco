@@ -1,7 +1,7 @@
 # Vilco
 
 Vilco turns screenshots and design files into a reviewed application blueprint, then into tested source code.
-Today it covers accounts, organizations, projects and secure design uploads. See
+Today it covers accounts, projects, secure uploads, and design analysis with review. See
 [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for what works and what does not yet.
 
 ## Layout
@@ -10,38 +10,54 @@ Today it covers accounts, organizations, projects and secure design uploads. See
 |---|---|
 | `src/platform` | ASP.NET Core API: Domain, Application, Infrastructure, Api |
 | `apps/web` | React web app and Playwright tests |
+| `services` | Python design processor and AI orchestrator |
 | `tests` | Backend unit and integration tests |
 | `docs` | Status and architecture decisions |
 | `Vilco_AI_Engineering_Pack` | Product specification |
 
 ## Run it
 
-You need the .NET SDK 11.0.101 or later and Node.js 26. If PowerShell blocks `npm`, use `npm.cmd`.
+You need the .NET SDK 11.0.101 or later, Node.js 26 and Python 3.13. If PowerShell blocks `npm`, use `npm.cmd`.
 
 ```
 npm install --prefix apps/web
+node scripts/setup-services.mjs
 node scripts/dev.mjs
 ```
 
 Open http://localhost:5173. This uses SQL Server LocalDB (Windows), stores files in `.local/objects`, and writes
 emails, including confirmation and reset links, to `.local/mail`.
 
-To use SQL Server, RabbitMQ and MinIO in Docker instead:
+To use SQL Server, RabbitMQ, MinIO and the Python services in Docker instead:
 
 ```
 node scripts/init-env.mjs
-docker compose up -d --wait
+docker compose up -d --build --wait
 node scripts/dev.mjs --services
 ```
 
 `docker compose down` stops the services. Adding `-v` also deletes their data. `.env` holds the passwords, so if you
 delete it you must also delete the data.
 
+## Use an AI provider
+
+Analysis works without one. To offer an external provider, run `node scripts/init-env.mjs`, then set these in `.env`
+and restart:
+
+```
+VILCO_AI_PROVIDER=anthropic
+VILCO_AI_API_KEY=your key
+```
+
+Use `openai` for OpenAI. An organization admin must still allow the provider in the app before any screen is sent.
+Each analysis stops starting new screens once it has cost about $2 (`Analysis:MaxCostPerRunUsd`).
+
 ## Test it
 
 ```
 dotnet test --solution Vilco.slnx      # LocalDB; external-service tests are skipped
 node scripts/test-services.mjs         # everything, against the Docker services
+services/.venv/Scripts/python -m pytest services     # bin/python on Linux and macOS
 npm run lint --prefix apps/web
 npm test --prefix apps/web
 npm run e2e --prefix apps/web          # first run: npx playwright install chromium

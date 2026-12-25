@@ -4,7 +4,7 @@ Last updated: 2026-12-26
 
 ## Current milestone
 
-M0 and M1 meet their exit criteria on a developer machine. M2 has not started.
+M0, M1 and M2 meet their exit criteria on a developer machine, with the gaps listed below. M3 has not started.
 
 ## Repository inspection
 
@@ -19,7 +19,7 @@ M0 and M1 meet their exit criteria on a developer machine. M2 has not started.
 |---|---|---|
 | M0 Engineering foundation | Done locally | Clean build, lint, format and tests; compose services healthy. The CI workflow has never run, because there is no remote. |
 | M1 Platform foundation | Done, with the gaps below | A signed-in user uploads designs securely; tests listed below |
-| M2 Visual intelligence | Not started | |
+| M2 Visual intelligence | Done, except Figma and live provider checks | Screenshots are analyzed, reviewed and corrected in the browser tests. Neither AI provider has been called for real. |
 | M3 Requirements and Blueprint | Not started | |
 | M4 Frontend generation | Not started | |
 | M5 Backend/fullstack generation | Not started | |
@@ -32,34 +32,40 @@ M0 and M1 meet their exit criteria on a developer machine. M2 has not started.
 - Registration, sign-in, lockout, email confirmation, password reset
 - Organizations with Viewer, Member, Admin and Owner roles, and last-owner protection
 - Projects: create, list, edit with conflict detection, archive, activity history
-- Design uploads: content checks, size and dimension limits, deduplication, verification, preview, deletion
-- Leased background jobs with retry, crash recovery and cancellation (API only; the web app has no jobs view)
+- Design uploads: content checks, limits, deduplication, re-encoding without metadata, thumbnails, deletion
+- Local analysis: OCR, shapes, colors, element types, design tokens, repeated parts, likely navigation
+- External analysis through Anthropic or OpenAI, with admin consent, cost records and a cost limit
+- Review: correct, accept, reject or add elements; review tokens and navigation; every item shows its evidence
+- Leased background jobs with retry, crash recovery, dependencies and cancellation
 - Transactional outbox, published to RabbitMQ
 - Health checks, correlation IDs, Problem Details, OpenAPI (Development only)
 
 ## Test evidence
 
-Run on 2026-12-26 on Windows 11 with .NET SDK 11.0.101 and Node.js 26.15.1.
+Run on 2026-12-26 on Windows 11 with .NET SDK 11.0.101, Node.js 26.15.1 and Python 3.13.14.
 
 | Command | Result |
 |---|---|
-| `dotnet build Vilco.slnx --no-incremental` | 0 warnings, 0 errors (warnings are errors) |
+| `dotnet build Vilco.slnx` | 0 warnings, 0 errors (warnings are errors) |
 | `dotnet format Vilco.slnx --verify-no-changes` | No changes |
 | `dotnet ef migrations has-pending-model-changes` | None |
-| `node scripts/test-services.mjs` | 65 passed, 0 skipped (34 unit, 31 integration) on SQL Server 2025, RabbitMQ and MinIO |
+| `node scripts/test-services.mjs` | 93 passed, 0 skipped (41 unit, 52 integration) on the Docker services |
+| `ruff check`, `mypy` (strict), `pytest` in `services` | Clean, clean, 35 passed (12 with real OCR and image decoding, 23 for the AI adapters) |
 | `npm audit`, `npm run lint`, `npm run build` | 0 vulnerabilities, clean, built |
-| `npm test` | 5 passed |
-| `npm run e2e` | 6 passed (3 flows on desktop and mobile Chromium, with axe WCAG A/AA scans on 5 screens) |
+| `npm test` | 8 passed |
+| `npm run e2e` | 8 passed (4 flows on desktop and mobile Chromium, with axe WCAG A/AA scans) |
 
-The integration tests cover cross-tenant access to every project, asset, job and member endpoint, role limits, forged
-and oversized uploads, concurrent workers, expired leases, tampered content, storage failure and broker failure.
+The AI adapters are tested against simulated responses that follow the providers' current documentation. No request
+has been sent to Anthropic or OpenAI. The local analyzer has only been checked on synthetic screens and Vilco's own
+pages. There is no accuracy benchmark yet.
 
 ## Known limitations
 
 Blocking a production deployment:
 
 - There is no production email provider, so the API refuses to start outside Development and Testing.
-- There is no malware scanner. Images are identified and measured, but not decoded or re-encoded until M2.
+- There is no malware scanner. Images are re-encoded before use, but the original upload is kept in storage.
+- The design processor's outbound network access is not blocked in `compose.yaml`. Production must block it.
 - Data protection keys need `DataProtection:KeysDirectory` on shared, protected storage. They are not encrypted at rest.
 - The API does not process forwarded headers. Behind a proxy, all users would share one sign-in rate limit.
 
@@ -68,24 +74,29 @@ Smaller gaps:
 - Only sign-in, account and add-member requests are rate limited. Uploads are limited per project, not per user.
 - Archived projects cannot be reopened, and organizations and accounts cannot be renamed or deleted.
 - RabbitMQ events have no consumers yet, so the broker discards them after accepting them.
-- TypeScript types are written by hand from the API contracts. Generate them before the contract grows in M2.
-- Thumbnails are the original images. Smaller variants come with M2 normalization.
+- TypeScript types are written by hand from the API contracts, so they can drift.
+- Local analysis misjudges some elements. For example, it can read a dark label as a link.
+- Sizes are in screenshot pixels. High-density screenshots give larger numbers for the same design.
+- Spacing and shadow tokens are not extracted, and typography has sizes but no font names or weights.
+- Corrections are not carried over to a new analysis.
+- Figma import is not built.
 - Dispatched outbox messages, finished jobs and audit events are never pruned (M7).
 
 ## Decisions
 
-See [adr](adr). The pack's MinIO requirement needed a change: its public images were withdrawn in 2026
-([0004](adr/0004-local-object-storage.md)).
+See [adr](adr). Two differ from the pack:
+
+- MinIO's public images were withdrawn in 2026, so a pinned Chainguard build is used ([0004](adr/0004-local-object-storage.md)).
+- The API calls the Python services over HTTP instead of through RabbitMQ ([0006](adr/0006-design-analysis.md)).
 
 ## Needs a decision from the owner
 
-- **AI provider for M2.** Sending users' screenshots to a third party needs disclosure and consent, and costs money per
-  image. Until this is decided, M2 can be built with a deterministic local provider behind the same interface.
+- **AI provider key.** External analysis is approved and built, but needs a provider choice and an API key.
 - **Email provider**, before any deployment.
 
 ## Next actions
 
-1. M2: Python design processor consuming `DesignUploadAccepted`; decode and re-encode images in a restricted container.
-2. M2: provider-neutral vision and OCR interfaces, analysis artifacts, inbox deduplication, cost records.
-3. M2: review screen for screens, regions, text and tokens.
-4. M3: semantic Blueprint validation and immutable versions.
+1. With a key: run external analysis on real screens, then check quality, cost and failure handling.
+2. M3: guided questions about unconfirmed behavior, with answers and history.
+3. M3: assemble the Blueprint from accepted items, with schema and semantic validation.
+4. M3: immutable approved versions and a diff view.

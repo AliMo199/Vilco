@@ -54,6 +54,13 @@ public sealed class Organization
 
     public DateTime UpdatedAtUtc { get; private set; }
 
+    /// <summary>The AI provider this organization allows its screens to be sent to, if any.</summary>
+    public string? ExternalAiProvider { get; private set; }
+
+    public Guid? ExternalAiConsentByUserId { get; private set; }
+
+    public DateTime? ExternalAiConsentAtUtc { get; private set; }
+
     public byte[] RowVersion { get; private set; } = [];
 
     public IReadOnlyCollection<OrganizationMember> Members => _members;
@@ -107,6 +114,15 @@ public sealed class Organization
         EnsureCanManage(actorRole, member.Role);
         EnsureNotLastOwner(member);
         _members.Remove(member);
+        Touch(nowUtc);
+    }
+
+    /// <summary>Consent names one provider, so switching providers needs new consent.</summary>
+    public void SetExternalAiConsent(string? provider, Guid userId, DateTime nowUtc)
+    {
+        ExternalAiProvider = provider;
+        ExternalAiConsentByUserId = userId;
+        ExternalAiConsentAtUtc = nowUtc;
         Touch(nowUtc);
     }
 

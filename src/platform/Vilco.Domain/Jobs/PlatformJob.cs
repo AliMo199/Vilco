@@ -124,6 +124,17 @@ public sealed class PlatformJob
         return true;
     }
 
+    /// <summary>Waits for other work without using up an attempt.</summary>
+    public void Defer(TimeSpan delay, DateTime nowUtc)
+    {
+        EnsureRunning();
+        Status = JobStatus.Queued;
+        AttemptCount--;
+        AvailableAtUtc = nowUtc + delay;
+        LeaseOwner = null;
+        LeaseExpiresAtUtc = null;
+    }
+
     private void FinishRunning(JobStatus status, DateTime nowUtc)
     {
         EnsureRunning();

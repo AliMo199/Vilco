@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Vilco.Application.Common;
+using Vilco.Domain.Analysis;
 using Vilco.Domain.DesignAssets;
 using Vilco.Domain.Jobs;
 using Vilco.Domain.Operations;
@@ -22,6 +23,22 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
 
     public DbSet<DesignAsset> DesignAssets => Set<DesignAsset>();
 
+    public DbSet<AssetVariant> AssetVariants => Set<AssetVariant>();
+
+    public DbSet<DesignAnalysisRun> AnalysisRuns => Set<DesignAnalysisRun>();
+
+    public DbSet<DesignScreen> DesignScreens => Set<DesignScreen>();
+
+    public DbSet<DesignElement> DesignElements => Set<DesignElement>();
+
+    public DbSet<DesignToken> DesignTokens => Set<DesignToken>();
+
+    public DbSet<ScreenLink> ScreenLinks => Set<ScreenLink>();
+
+    public DbSet<AnalysisArtifact> AnalysisArtifacts => Set<AnalysisArtifact>();
+
+    public DbSet<ModelExecution> ModelExecutions => Set<ModelExecution>();
+
     public DbSet<PlatformJob> Jobs => Set<PlatformJob>();
 
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
@@ -36,6 +53,12 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
         configurationBuilder.Properties<ProjectStatus>().HaveConversion<string>().HaveMaxLength(30);
         configurationBuilder.Properties<GenerationScope>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<AssetProcessingStatus>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<AssetVariantKind>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<AnalysisMode>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<AnalysisRunStatus>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<ScreenStatus>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<EvidenceStatus>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<ReviewStatus>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<JobStatus>().HaveConversion<string>().HaveMaxLength(20);
     }
 
@@ -57,6 +80,7 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
         {
             organization.Property(entity => entity.Id).ValueGeneratedNever();
             organization.Property(entity => entity.Name).HasMaxLength(Organization.NameMaxLength);
+            organization.Property(entity => entity.ExternalAiProvider).HasMaxLength(40);
             organization.Property(entity => entity.RowVersion).IsRowVersion();
             organization.HasMany(entity => entity.Members)
                 .WithOne()
@@ -117,6 +141,8 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
                 .HasForeignKey(entity => entity.UploadedByUserId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
+
+        AnalysisModel.Configure(builder);
 
         builder.Entity<PlatformJob>(job =>
         {

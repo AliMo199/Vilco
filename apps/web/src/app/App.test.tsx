@@ -21,6 +21,8 @@ const project = {
 };
 const emptyPage = { items: [], pageNumber: 1, pageSize: 20, totalCount: 0 };
 
+const localOnly = { externalProvider: null, externalAllowed: false, maxScreensPerRun: 30, maxCostPerRunUsd: 2 };
+
 type Handler = { status?: number; body?: unknown };
 
 function mockApi(routes: Record<string, Handler | (() => Handler)>) {
@@ -51,6 +53,8 @@ function signedInRoutes(role: string) {
     "GET /projects/p1": { body: project },
     "GET /projects/p1/activity": { body: emptyPage },
     "GET /projects/p1/design-assets": { body: emptyPage },
+    "GET /projects/p1/analysis": { body: emptyPage },
+    "GET /projects/p1/analysis-options": { body: localOnly },
   };
 }
 
@@ -130,6 +134,24 @@ describe("App", () => {
     expect(alert.textContent).toContain("notes.txt: Use a PNG, JPEG or WebP image.");
     const headers = fetchMock.mock.calls.map(([, init]) => init.headers as Record<string, string>);
     expect(headers.every((header) => header["X-Vilco-Client"] === "web")).toBe(true);
+  });
+
+  it("keeps screens inside Vilco until an admin allows the provider", async () => {
+    const withProvider = { ...localOnly, externalProvider: { provider: "openai", model: "test-model" } };
+    const fetchMock = mockApi({
+      ...signedInRoutes("Member"),
+      "GET /projects/p1/analysis-options": { body: withProvider },
+    });
+    open("/projects/p1");
+
+    await userEvent.click(await screen.findByRole("radio", { name: /With OpenAI/ }));
+    expect(screen.getByText(/would be sent to OpenAI/)).toBeTruthy();
+    expect(screen.getByText("Ask an organization admin to allow this.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Allow sending/ })).toBeNull();
+    const start = screen.getByRole("button", { name: "Analyze designs" });
+    expect(start.hasAttribute("disabled")).toBe(true);
+    await userEvent.click(start);
+    expect(fetchMock.mock.calls.some(([, init]) => init.method === "POST")).toBe(false);
   });
 
   it("offers a retry when loading fails", async () => {

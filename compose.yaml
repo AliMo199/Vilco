@@ -52,6 +52,46 @@ services:
     volumes:
       - minio-data:/data
 
+  # Decodes untrusted images. It gets no credentials except the key that callers must present.
+  # Deny it outbound network access in production; local port publishing prevents that here.
+  design-processor:
+    build: services
+    image: vilco-services
+    command: ["uvicorn", "--factory", "vilco_services.design.app:create", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      VILCO_SERVICE_KEY: ${VILCO_SERVICE_KEY:?run node scripts/init-env.mjs}
+    ports:
+      - "127.0.0.1:${VILCO_DESIGN_PORT:-5091}:8000"
+    <<: &hardened
+      read_only: true
+      tmpfs: ["/tmp:size=64m,noexec,nosuid"]
+      cap_drop: ["ALL"]
+      security_opt: ["no-new-privileges:true"]
+      pids_limit: 128
+      mem_limit: 2g
+      cpus: 4
+      healthcheck:
+        test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+        interval: 10s
+        timeout: 5s
+        retries: 6
+        start_period: 20s
+
+  # The only service with an AI provider key and a reason to reach the internet.
+  ai-orchestrator:
+    image: vilco-services
+    depends_on: [design-processor]
+    command: ["uvicorn", "--factory", "vilco_services.ai.app:create", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      VILCO_SERVICE_KEY: ${VILCO_SERVICE_KEY:?run node scripts/init-env.mjs}
+      VILCO_AI_PROVIDER: ${VILCO_AI_PROVIDER:-}
+      VILCO_AI_API_KEY: ${VILCO_AI_API_KEY:-}
+      VILCO_AI_MODEL: ${VILCO_AI_MODEL:-}
+      VILCO_AI_PRICE_PER_MTOK: ${VILCO_AI_PRICE_PER_MTOK:-}
+    ports:
+      - "127.0.0.1:${VILCO_AI_PORT:-5092}:8000"
+    <<: *hardened
+
 volumes:
   sqlserver-data:
   rabbitmq-data:

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Vilco.Domain.Analysis;
 using Vilco.Domain.DesignAssets;
 using Vilco.Domain.Jobs;
 using Vilco.Domain.Operations;
@@ -14,6 +15,22 @@ public interface IVilcoDbContext
     DbSet<Project> Projects { get; }
 
     DbSet<DesignAsset> DesignAssets { get; }
+
+    DbSet<AssetVariant> AssetVariants { get; }
+
+    DbSet<DesignAnalysisRun> AnalysisRuns { get; }
+
+    DbSet<DesignScreen> DesignScreens { get; }
+
+    DbSet<DesignElement> DesignElements { get; }
+
+    DbSet<DesignToken> DesignTokens { get; }
+
+    DbSet<ScreenLink> ScreenLinks { get; }
+
+    DbSet<AnalysisArtifact> AnalysisArtifacts { get; }
+
+    DbSet<ModelExecution> ModelExecutions { get; }
 
     DbSet<PlatformJob> Jobs { get; }
 
@@ -61,10 +78,10 @@ public sealed record ContentLink(string Url, DateTime ExpiresAtUtc);
 
 public interface IContentLinkService
 {
-    ContentLink CreateAssetLink(Guid assetId);
+    ContentLink CreateVariantLink(Guid variantId);
 
     /// <summary>Returns null for tampered or expired tokens.</summary>
-    Guid? ReadAssetId(string token);
+    Guid? ReadVariantId(string token);
 }
 
 public interface IEventPublisher

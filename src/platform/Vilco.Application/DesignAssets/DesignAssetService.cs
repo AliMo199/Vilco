@@ -130,7 +130,11 @@ public sealed class DesignAssetService(
         return new Page<DesignAssetDto>([.. page.Items.Select(ToDto)], page.PageNumber, page.PageSize, page.TotalCount);
     }
 
-    public async Task<ContentLink> CreateLinkAsync(Guid projectId, Guid assetId, CancellationToken cancellationToken)
+    public async Task<ContentLink> CreateLinkAsync(
+        Guid projectId,
+        Guid assetId,
+        AssetVariantKind kind,
+        CancellationToken cancellationToken)
     {
         await access.RequireProjectAsync(projectId, OrganizationRole.Viewer, cancellationToken);
         var asset = await FindAsync(projectId, assetId, cancellationToken);
@@ -139,22 +143,31 @@ public sealed class DesignAssetService(
             throw new ConflictException("asset_not_ready", "This file has not passed verification.");
         }
 
-        return links.CreateAssetLink(asset.Id);
+        var variantId = await database.AssetVariants
+            .Where(variant => variant.AssetId == asset.Id && variant.Kind == kind)
+            .Select(variant => (Guid?)variant.Id)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new ResourceNotFoundException("Preview");
+        return links.CreateVariantLink(variantId);
     }
 
     /// <summary>Opens content for a signed link. The link itself is the authorization.</summary>
     public async Task<AssetContent> OpenLinkAsync(string token, CancellationToken cancellationToken)
     {
-        var assetId = links.ReadAssetId(token) ?? throw new ResourceNotFoundException("Content");
-        var asset = await database.DesignAssets.AsNoTracking().FirstOrDefaultAsync(
-            candidate => candidate.Id == assetId
-                && candidate.DeletedAtUtc == null
-                && candidate.ProcessingStatus == AssetProcessingStatus.Ready,
-            cancellationToken)
+        var variantId = links.ReadVariantId(token) ?? throw new ResourceNotFoundException("Content");
+        var found = await database.AssetVariants.AsNoTracking()
+            .Where(variant => variant.Id == variantId)
+            .Join(
+                database.DesignAssets.Where(asset => asset.DeletedAtUtc == null),
+                variant => variant.AssetId,
+                asset => asset.Id,
+                (variant, asset) => new { variant.StorageKey, variant.MediaType, asset.OriginalFileName })
+            .FirstOrDefaultAsync(cancellationToken)
             ?? throw new ResourceNotFoundException("Content");
-        var content = await storage.OpenReadAsync(asset.StorageKey, cancellationToken)
+        var content = await storage.OpenReadAsync(found.StorageKey, cancellationToken)
             ?? throw new ResourceNotFoundException("Content");
-        return new AssetContent(content, asset.MediaType, asset.OriginalFileName);
+        var extension = found.MediaType == "image/png" ? ".png" : ".webp";
+        return new AssetContent(content, found.MediaType, Path.ChangeExtension(found.OriginalFileName, extension));
     }
 
     public async Task DeleteAsync(Guid projectId, Guid assetId, CancellationToken cancellationToken)

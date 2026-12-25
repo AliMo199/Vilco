@@ -74,7 +74,13 @@ public sealed class DesignAsset
             CreatedAtUtc = nowUtc,
         };
 
-    public void MarkReady() => ProcessingStatus = AssetProcessingStatus.Ready;
+    /// <summary>Takes the decoded size, which can differ from the header when the image is rotated.</summary>
+    public void MarkReady(int width, int height)
+    {
+        ProcessingStatus = AssetProcessingStatus.Ready;
+        Width = width;
+        Height = height;
+    }
 
     public void MarkFailed() => ProcessingStatus = AssetProcessingStatus.Failed;
 

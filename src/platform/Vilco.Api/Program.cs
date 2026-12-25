@@ -104,6 +104,7 @@ api.MapAuth();
 api.MapOrganizations();
 api.MapProjects();
 api.MapDesignAssets();
+api.MapAnalysis();
 
 if (app.Configuration.GetValue("Database:MigrateOnStartup", false))
 {

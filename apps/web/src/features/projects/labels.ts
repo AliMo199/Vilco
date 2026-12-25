@@ -33,6 +33,8 @@ const actionLabels: Record<string, string> = {
   "design_asset.uploaded": "uploaded a design file",
   "design_asset.deleted": "deleted a design file",
   "job.cancel_requested": "cancelled a background task",
+  "analysis.started": "started a design analysis",
+  "analysis.cancelled": "cancelled a design analysis",
 };
 
 export function describeAction(action: string): string {
