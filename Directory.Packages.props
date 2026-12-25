@@ -4,6 +4,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="AWSSDK.S3" Version="4.1.100.2" />
+    <!-- Later versions need a paid maintenance fee for commercial use. See docs/adr/0007-requirements-and-blueprints.md. -->
+    <PackageVersion Include="JsonSchema.Net" Version="[8.0.4]" />
     <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { expectAccessible, expectNoSidewaysScroll, register } from "./helpers";
 
-test("screens are analyzed, corrected and accepted", async ({ page }, testInfo) => {
+test("screens become an approved blueprint", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   // Vilco's own sign-in pages serve as realistic input.
   await page.goto("/login");
@@ -59,4 +59,65 @@ test("screens are analyzed, corrected and accepted", async ({ page }, testInfo) 
   await page.getByRole("button", { name: "Accept accent" }).click();
   const tokens = page.getByRole("region", { name: "Design tokens" });
   await expect(tokens.getByText("Accepted", { exact: true })).toHaveCount(1);
+
+  // Guided questions.
+  await page.getByRole("link", { name: "Continue to questions" }).click();
+  await expect(page.getByRole("heading", { name: /questions open$/ })).toBeVisible();
+  await expectAccessible(page);
+  const question = (prompt: RegExp) => page.getByRole("listitem").filter({ has: page.getByRole("group", { name: prompt }) });
+  const answer = async (prompt: RegExp, option: string, text?: string) => {
+    const card = question(prompt);
+    await card.getByRole("radio", { name: option, exact: true }).check();
+    if (text !== undefined) {
+      await card.getByRole("textbox").fill(text);
+    }
+    await card.getByRole("button", { name: "Save answer" }).click();
+    await expect(card.getByText("Answered", { exact: true })).toBeVisible();
+  };
+  await answer(/^What kind of application/, "An internal tool for a team");
+  await answer(/^Who may use it/, "Signed-in people, who share the same data");
+  await answer(/information entered on “Create your account”/, "It is saved as a new record", "Member");
+  await answer(/“Create account” on/, "Sends the information entered on the screen");
+  await page.reload();
+  await expect(question(/^Who may use it/).getByText("Answered", { exact: true })).toBeVisible();
+
+  // The rest stays undecided, which is allowed.
+  const open = page.getByRole("listitem").filter({ has: page.getByText("Open", { exact: true }) });
+  for (let remaining = await open.count(); remaining > 0; remaining -= 1) {
+    await open.first().getByRole("button", { name: "Leave undecided" }).click();
+    await expect(open).toHaveCount(remaining - 1);
+  }
+  await expect(page.getByRole("heading", { name: "All questions are settled" })).toBeVisible();
+  await expectNoSidewaysScroll(page);
+
+  // Blueprint: a mistake blocks approval, and fixing it allows approval.
+  await page.getByRole("button", { name: "Build blueprint" }).click();
+  await expect(page.getByRole("heading", { name: "Blueprint version 1" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Member", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Field label").first()).toHaveValue("Your name");
+  await expectAccessible(page);
+  await page.getByLabel("Name in code", { exact: true }).fill("Task");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("“Task” cannot be used as a record name.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve version 1" })).toBeDisabled();
+  await page.getByLabel("Name in code", { exact: true }).fill("Member");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Fix before approving")).toBeHidden();
+  await expectNoSidewaysScroll(page);
+  await page.screenshot({ path: testInfo.outputPath("blueprint.png"), fullPage: true });
+  await page.getByRole("button", { name: "Approve version 1" }).click();
+  await expect(page.getByText(/^Approved by Ada/)).toBeVisible();
+  await expect(page.getByLabel("Application name")).toBeDisabled();
+  await expectAccessible(page);
+
+  // A new draft shows what changed.
+  await page.getByRole("button", { name: "Create a new draft from this version" }).click();
+  await expect(page.getByRole("heading", { name: "Blueprint version 2" })).toBeVisible();
+  await page.getByLabel("Application name").fill("Member desk");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await page.getByLabel("Show what changed since").selectOption({ label: "Version 1 (approved)" });
+  await expect(page.getByText("Changed application details (name)")).toBeVisible();
+  await page.getByLabel("Description", { exact: true }).fill("Keeps members in one place.");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Changed application details (name, description)")).toBeVisible();
 });

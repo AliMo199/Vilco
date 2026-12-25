@@ -1,10 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using Vilco.Domain.Analysis;
+using Vilco.Domain.Blueprints;
 using Vilco.Domain.DesignAssets;
 using Vilco.Domain.Jobs;
 using Vilco.Domain.Operations;
 using Vilco.Domain.Organizations;
 using Vilco.Domain.Projects;
+using Vilco.Domain.Requirements;
 
 namespace Vilco.Application.Common;
 
@@ -31,6 +33,16 @@ public interface IVilcoDbContext
     DbSet<AnalysisArtifact> AnalysisArtifacts { get; }
 
     DbSet<ModelExecution> ModelExecutions { get; }
+
+    DbSet<RequirementQuestion> RequirementQuestions { get; }
+
+    DbSet<ProjectRequirement> Requirements { get; }
+
+    DbSet<RequirementDecision> RequirementDecisions { get; }
+
+    DbSet<ProjectBlueprint> Blueprints { get; }
+
+    DbSet<BlueprintVersion> BlueprintVersions { get; }
 
     DbSet<PlatformJob> Jobs { get; }
 

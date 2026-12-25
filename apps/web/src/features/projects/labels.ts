@@ -33,6 +33,10 @@ const actionLabels: Record<string, string> = {
   "design_asset.uploaded": "uploaded a design file",
   "design_asset.deleted": "deleted a design file",
   "job.cancel_requested": "cancelled a background task",
+  "blueprint.built": "built a blueprint draft",
+  "blueprint.revised": "started a new draft from an earlier blueprint",
+  "blueprint.approved": "approved a blueprint",
+  "requirement.added": "added a requirement",
   "analysis.started": "started a design analysis",
   "analysis.cancelled": "cancelled a design analysis",
 };

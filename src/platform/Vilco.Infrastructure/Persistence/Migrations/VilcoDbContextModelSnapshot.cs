@@ -16,7 +16,7 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225225724_DesignAnalysis";
+    public override string LastMigrationId => "20261225234036_RequirementsAndBlueprints";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -501,6 +501,101 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("ScreenLinks");
             });
 
+        modelBuilder.Entity("Vilco.Domain.Blueprints.BlueprintVersion", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("ApprovedAtUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<Guid?>("ApprovedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("BlueprintId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("ContentHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .IsUnicode(false)
+                    .HasColumnType("char(64)")
+                    .IsFixedLength();
+
+                b.Property<DateTime>("CreatedAtUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<Guid>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<byte[]>("RowVersion")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("rowversion");
+
+                b.Property<Guid>("RunId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("SchemaVersion")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<string>("StorageKey")
+                    .IsRequired()
+                    .HasMaxLength(320)
+                    .HasColumnType("nvarchar(320)");
+
+                b.Property<DateTime>("UpdatedAtUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<int>("VersionNumber")
+                    .HasColumnType("int");
+
+                b.HasKey("Id");
+
+                b.HasIndex("BlueprintId", "VersionNumber")
+                    .IsUnique();
+
+                b.ToTable("BlueprintVersions", t =>
+                    {
+                        t.HasTrigger("TR_BlueprintVersions_Immutable");
+                    });
+
+                b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+            });
+
+        modelBuilder.Entity("Vilco.Domain.Blueprints.ProjectBlueprint", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<int>("LastVersionNumber")
+                    .HasColumnType("int");
+
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<byte[]>("RowVersion")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("rowversion");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ProjectId")
+                    .IsUnique();
+
+                b.ToTable("Blueprints");
+            });
+
         modelBuilder.Entity("Vilco.Domain.DesignAssets.AssetVariant", b =>
             {
                 b.Property<Guid>("Id")
@@ -912,6 +1007,196 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Projects");
             });
 
+        modelBuilder.Entity("Vilco.Domain.Requirements.ProjectRequirement", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("CreatedAtUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("nvarchar(2000)");
+
+                b.Property<string>("EvidenceStatus")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<int>("Number")
+                    .HasColumnType("int");
+
+                b.Property<string>("Priority")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("QuestionId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("ReviewStatus")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<byte[]>("RowVersion")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("rowversion");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("nvarchar(300)");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<DateTime>("UpdatedAtUtc")
+                    .HasColumnType("datetime2");
+
+                b.HasKey("Id");
+
+                b.HasIndex("QuestionId")
+                    .IsUnique()
+                    .HasFilter("[QuestionId] IS NOT NULL");
+
+                b.HasIndex("ProjectId", "Number")
+                    .IsUnique();
+
+                b.ToTable("Requirements");
+            });
+
+        modelBuilder.Entity("Vilco.Domain.Requirements.RequirementDecision", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime>("DecidedAtUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<Guid>("DecidedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("nvarchar(2000)");
+
+                b.Property<string>("Priority")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<Guid>("RequirementId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("ReviewStatus")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("nvarchar(300)");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("RequirementId", "DecidedAtUtc");
+
+                b.ToTable("RequirementDecisions");
+            });
+
+        modelBuilder.Entity("Vilco.Domain.Requirements.RequirementQuestion", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("AnswerText")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<string>("AnswerValue")
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<DateTime?>("AnsweredAtUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<Guid?>("AnsweredByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<bool>("IsCurrent")
+                    .HasColumnType("bit");
+
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)")
+                    .UseCollation("Latin1_General_100_BIN2");
+
+                b.Property<string>("OptionsJson")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<int>("Position")
+                    .HasColumnType("int");
+
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Prompt")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("nvarchar(500)");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("nvarchar(300)");
+
+                b.Property<byte[]>("RowVersion")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("rowversion");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<string>("Subject")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("nvarchar(300)");
+
+                b.Property<string>("SubjectIdsJson")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ProjectId", "Key")
+                    .IsUnique();
+
+                b.ToTable("RequirementQuestions");
+            });
+
         modelBuilder.Entity("Vilco.Infrastructure.Identity.ApplicationUser", b =>
             {
                 b.Property<Guid>("Id")
@@ -1087,6 +1372,24 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Vilco.Domain.Blueprints.BlueprintVersion", b =>
+            {
+                b.HasOne("Vilco.Domain.Blueprints.ProjectBlueprint", null)
+                    .WithMany()
+                    .HasForeignKey("BlueprintId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Vilco.Domain.Blueprints.ProjectBlueprint", b =>
+            {
+                b.HasOne("Vilco.Domain.Projects.Project", null)
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Vilco.Domain.DesignAssets.AssetVariant", b =>
             {
                 b.HasOne("Vilco.Domain.DesignAssets.DesignAsset", null)
@@ -1155,6 +1458,38 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Vilco.Domain.Organizations.Organization", null)
                     .WithMany()
                     .HasForeignKey("OrganizationId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Vilco.Domain.Requirements.ProjectRequirement", b =>
+            {
+                b.HasOne("Vilco.Domain.Projects.Project", null)
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Vilco.Domain.Requirements.RequirementQuestion", null)
+                    .WithMany()
+                    .HasForeignKey("QuestionId")
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Vilco.Domain.Requirements.RequirementDecision", b =>
+            {
+                b.HasOne("Vilco.Domain.Requirements.ProjectRequirement", null)
+                    .WithMany()
+                    .HasForeignKey("RequirementId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Vilco.Domain.Requirements.RequirementQuestion", b =>
+            {
+                b.HasOne("Vilco.Domain.Projects.Project", null)
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

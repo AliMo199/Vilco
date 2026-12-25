@@ -9,6 +9,8 @@ import {
   ResetPasswordPage,
 } from "../features/auth/AuthPages";
 import { AnalysisPage } from "../features/analysis/AnalysisPage";
+import { BlueprintPage } from "../features/blueprints/BlueprintPage";
+import { QuestionsPage } from "../features/blueprints/QuestionsPage";
 import { MembersPage } from "../features/organizations/MembersPage";
 import { DashboardPage } from "../features/projects/DashboardPage";
 import { NewProjectPage } from "../features/projects/ProjectForm";
@@ -117,6 +119,8 @@ export function App() {
         <Route path="/projects/new" element={<NewProjectPage />} />
         <Route path="/projects/:projectId" element={<ProjectPage />} />
         <Route path="/projects/:projectId/analysis/:runId" element={<AnalysisPage />} />
+        <Route path="/projects/:projectId/questions" element={<QuestionsPage />} />
+        <Route path="/projects/:projectId/blueprints/:versionId" element={<BlueprintPage />} />
         <Route path="/organizations/:organizationId/members" element={<MembersPage />} />
         <Route path="*" element={<PageHeading title="Page not found" />} />
       </Route>

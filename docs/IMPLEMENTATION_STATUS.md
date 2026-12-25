@@ -4,7 +4,7 @@ Last updated: 2026-12-26
 
 ## Current milestone
 
-M0, M1 and M2 meet their exit criteria on a developer machine, with the gaps listed below. M3 has not started.
+M0 to M3 meet their exit criteria on a developer machine, with the gaps listed below. M4 has not started.
 
 ## Repository inspection
 
@@ -20,7 +20,7 @@ M0, M1 and M2 meet their exit criteria on a developer machine, with the gaps lis
 | M0 Engineering foundation | Done locally | Clean build, lint, format and tests; compose services healthy. The CI workflow has never run, because there is no remote. |
 | M1 Platform foundation | Done, with the gaps below | A signed-in user uploads designs securely; tests listed below |
 | M2 Visual intelligence | Done, except Figma and live provider checks | Screenshots are analyzed, reviewed and corrected in the browser tests. Neither AI provider has been called for real. |
-| M3 Requirements and Blueprint | Not started | |
+| M3 Requirements and Blueprint | Done | Browser tests go from screenshots to an approved, locked Blueprint. Direct SQL changes to approved versions are refused. |
 | M4 Frontend generation | Not started | |
 | M5 Backend/fullstack generation | Not started | |
 | M6 QA and repair | Not started | |
@@ -36,6 +36,8 @@ M0, M1 and M2 meet their exit criteria on a developer machine, with the gaps lis
 - Local analysis: OCR, shapes, colors, element types, design tokens, repeated parts, likely navigation
 - External analysis through Anthropic or OpenAI, with admin consent, cost records and a cost limit
 - Review: correct, accept, reject or add elements; review tokens and navigation; every item shows its evidence
+- Guided questions, requirements with history, and answers that survive a new analysis
+- Blueprints: built from confirmed facts, editable drafts, schema and semantic checks, comparison, immutable approval
 - Leased background jobs with retry, crash recovery, dependencies and cancellation
 - Transactional outbox, published to RabbitMQ
 - Health checks, correlation IDs, Problem Details, OpenAPI (Development only)
@@ -49,10 +51,10 @@ Run on 2026-12-26 on Windows 11 with .NET SDK 11.0.101, Node.js 26.15.1 and Pyth
 | `dotnet build Vilco.slnx` | 0 warnings, 0 errors (warnings are errors) |
 | `dotnet format Vilco.slnx --verify-no-changes` | No changes |
 | `dotnet ef migrations has-pending-model-changes` | None |
-| `node scripts/test-services.mjs` | 93 passed, 0 skipped (41 unit, 52 integration) on the Docker services |
+| `node scripts/test-services.mjs` | 138 passed, 0 skipped (77 unit, 61 integration) on the Docker services |
 | `ruff check`, `mypy` (strict), `pytest` in `services` | Clean, clean, 35 passed (16 for image decoding, OCR and rules, 19 for the AI adapters) |
 | `npm audit`, `npm run lint`, `npm run build` | 0 vulnerabilities, clean, built |
-| `npm test` | 8 passed |
+| `npm test` | 11 passed |
 | `npm run e2e` | 8 passed (4 flows on desktop and mobile Chromium, with axe WCAG A/AA scans) |
 
 The AI adapters are tested against simulated responses that follow the providers' current documentation. No request
@@ -80,6 +82,11 @@ Smaller gaps:
 - Spacing and shadow tokens are not extracted, and typography has sizes but no font names or weights.
 - Corrections are not carried over to a new analysis.
 - Figma import is not built.
+- Questions come from fixed rules. They do not cover updating records, relationships between records, or roles inside
+  the generated application.
+- Navigation and other control actions cannot be edited in a Blueprint draft. Change the answers and rebuild.
+- Rebuilding a Blueprint discards edits made in the current draft.
+- Text from a deleted design file remains in existing Blueprint versions.
 - Dispatched outbox messages, finished jobs and audit events are never pruned (M7).
 
 ## Decisions
@@ -93,10 +100,13 @@ See [adr](adr). Two differ from the pack:
 
 - **AI provider key.** External analysis is approved and built, but needs a provider choice and an API key.
 - **Email provider**, before any deployment.
+- **Deletion and approved Blueprints**, before M7. Approved versions cannot change, but may contain text from design
+  files that were deleted later.
 
 ## Next actions
 
-1. With a key: run external analysis on real screens, then check quality, cost and failure handling.
-2. M3: guided questions about unconfirmed behavior, with answers and history.
-3. M3: assemble the Blueprint from accepted items, with schema and semantic validation.
-4. M3: immutable approved versions and a diff view.
+1. M4: React generator that turns an approved Blueprint into files, with a manifest and deterministic templates.
+2. M4: execution service that installs, builds and tests generated code in a throwaway container without network access
+   or secrets. This is a release blocker, so it comes before any preview.
+3. M4: capture screenshots of the built application, and export a verified ZIP.
+4. With an AI key: run external analysis on real screens and check quality and cost.

@@ -185,6 +185,105 @@ export interface ScreenDetail {
   rowVersion: string;
 }
 
+export interface Question {
+  id: string;
+  prompt: string;
+  reason: string;
+  options: { value: string; label: string; textLabel: string | null }[];
+  status: "Open" | "Answered" | "Undecided";
+  answerValue: string | null;
+  answerText: string | null;
+  rowVersion: string;
+}
+
+export type RequirementType = "Functional" | "NonFunctional" | "Constraint" | "Assumption";
+export type RequirementPriority = "Critical" | "High" | "Medium" | "Low";
+
+export interface Requirement {
+  id: string;
+  key: string;
+  title: string;
+  description: string;
+  type: RequirementType;
+  priority: RequirementPriority;
+  evidenceStatus: EvidenceStatus;
+  reviewStatus: ReviewStatus;
+  isFromQuestion: boolean;
+  rowVersion: string;
+}
+
+export interface BlueprintVersion {
+  id: string;
+  versionNumber: number;
+  status: "Draft" | "Approved" | "Discarded";
+  contentHash: string;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+  approvedByName: string | null;
+  approvedAtUtc: string | null;
+  rowVersion: string;
+}
+
+export interface BlueprintField {
+  name: string;
+  label: string;
+  type: string;
+  required: boolean;
+}
+
+export interface BlueprintEntity {
+  id: string;
+  name: string;
+  label: string;
+  fields: BlueprintField[];
+}
+
+export interface BlueprintOperation {
+  id: string;
+  entityId: string;
+  action: string;
+  method: string;
+  path: string;
+  access: string;
+}
+
+/** The parts a user can edit. The server fills in everything else. */
+export interface BlueprintEdit {
+  application: { name: string; description: string; kind: string; locale: string | null };
+  scope: string;
+  routes: { path: string; screenId: string }[];
+  dataModel: { entities: BlueprintEntity[] };
+  api: { operations: BlueprintOperation[] };
+}
+
+export interface BlueprintDocument extends Omit<BlueprintEdit, "scope"> {
+  target: { scope: string };
+  screens: { id: string; name: string }[];
+  components: { id: string; name: string; screenId: string }[];
+  interactions: {
+    id: string;
+    sourceComponentId: string;
+    actionType: string;
+    targetId: string | null;
+    confirmationStatus: string;
+  }[];
+  requirements: { id: string; key: string; title: string }[];
+}
+
+export interface BlueprintDetail {
+  version: BlueprintVersion;
+  isOutdated: boolean;
+  document: BlueprintDocument;
+  issues: { severity: "Error" | "Warning"; code: string; subjectId: string; message: string }[];
+}
+
+export interface BlueprintChange {
+  section: string;
+  label: string;
+  kind: "Added" | "Removed" | "Changed";
+  fields: string[];
+}
+
 export interface Page<T> {
   items: T[];
   pageNumber: number;

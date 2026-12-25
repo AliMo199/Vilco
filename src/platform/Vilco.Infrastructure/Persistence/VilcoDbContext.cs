@@ -5,11 +5,13 @@ using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Vilco.Application.Common;
 using Vilco.Domain.Analysis;
+using Vilco.Domain.Blueprints;
 using Vilco.Domain.DesignAssets;
 using Vilco.Domain.Jobs;
 using Vilco.Domain.Operations;
 using Vilco.Domain.Organizations;
 using Vilco.Domain.Projects;
+using Vilco.Domain.Requirements;
 using Vilco.Infrastructure.Identity;
 
 namespace Vilco.Infrastructure.Persistence;
@@ -39,6 +41,16 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
 
     public DbSet<ModelExecution> ModelExecutions => Set<ModelExecution>();
 
+    public DbSet<RequirementQuestion> RequirementQuestions => Set<RequirementQuestion>();
+
+    public DbSet<ProjectRequirement> Requirements => Set<ProjectRequirement>();
+
+    public DbSet<RequirementDecision> RequirementDecisions => Set<RequirementDecision>();
+
+    public DbSet<ProjectBlueprint> Blueprints => Set<ProjectBlueprint>();
+
+    public DbSet<BlueprintVersion> BlueprintVersions => Set<BlueprintVersion>();
+
     public DbSet<PlatformJob> Jobs => Set<PlatformJob>();
 
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
@@ -59,6 +71,10 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
         configurationBuilder.Properties<ScreenStatus>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<EvidenceStatus>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<ReviewStatus>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<QuestionStatus>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<RequirementType>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<RequirementPriority>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<BlueprintStatus>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<JobStatus>().HaveConversion<string>().HaveMaxLength(20);
     }
 
@@ -143,6 +159,7 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
         });
 
         AnalysisModel.Configure(builder);
+        BlueprintModel.Configure(builder);
 
         builder.Entity<PlatformJob>(job =>
         {

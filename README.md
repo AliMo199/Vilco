@@ -1,7 +1,7 @@
 # Vilco
 
 Vilco turns screenshots and design files into a reviewed application blueprint, then into tested source code.
-Today it covers accounts, projects, secure uploads, and design analysis with review. See
+Today it goes from uploaded screens to an approved blueprint. It does not generate code yet. See
 [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for what works and what does not yet.
 
 ## Layout
@@ -12,6 +12,7 @@ Today it covers accounts, projects, secure uploads, and design analysis with rev
 | `apps/web` | React web app and Playwright tests |
 | `services` | Python design processor and AI orchestrator |
 | `tests` | Backend unit and integration tests |
+| `contracts` | Versioned schemas shared between components |
 | `docs` | Status and architecture decisions |
 | `Vilco_AI_Engineering_Pack` | Product specification |
 

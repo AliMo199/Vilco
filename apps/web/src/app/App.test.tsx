@@ -55,6 +55,7 @@ function signedInRoutes(role: string) {
     "GET /projects/p1/design-assets": { body: emptyPage },
     "GET /projects/p1/analysis": { body: emptyPage },
     "GET /projects/p1/analysis-options": { body: localOnly },
+    "GET /projects/p1/blueprints": { body: [] },
   };
 }
 

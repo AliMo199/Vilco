@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
-import { Badge, Button, ErrorNotice, Loading, Notice, PageHeading, TextField } from "../../components/ui";
+import { Badge, Button, buttonClass, ErrorNotice, Loading, Notice, PageHeading, TextField } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useOrganizations } from "../../lib/session";
 import {
@@ -161,6 +161,11 @@ export function AnalysisPage() {
           </nav>
           <ScreenReview key={current.id} projectId={projectId} runId={runId} screen={current} editable={editable} />
         </section>
+      )}
+      {editable && (
+        <Link className={buttonClass()} to={`/projects/${projectId}/questions`}>
+          Continue to questions
+        </Link>
       )}
       {links.length > 0 && (
         <section aria-labelledby="links-heading" className="space-y-3">

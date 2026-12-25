@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Vilco.Application.Common;
 using Vilco.Domain.Common;
@@ -58,6 +59,9 @@ public sealed partial class FailureHandler(IProblemDetailsService problems, ILog
         DomainRuleException { Code: "member_not_found" } failure =>
             (StatusCodes.Status404NotFound, failure.Code, failure.Message),
         DomainRuleException failure => (StatusCodes.Status409Conflict, failure.Code, failure.Message),
+        // Two people created the same thing at the same moment, and a unique index refused the second.
+        DbUpdateException { InnerException: SqlException { Number: 2601 or 2627 } } =>
+            (StatusCodes.Status409Conflict, "stale_version", "Someone else changed this. Reload and try again."),
         DbUpdateConcurrencyException =>
             (StatusCodes.Status409Conflict, "stale_version", "Someone else changed this. Reload and try again."),
         BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } =>

@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../Vilco.Domain/Vilco.Domain.csproj" />
+    <PackageReference Include="JsonSchema.Net" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <EmbeddedResource Include="../../../contracts/blueprint/1.0.0/blueprint.schema.json" LogicalName="blueprint.schema.json" />
   </ItemGroup>
 </Project>
