@@ -1,6 +1,7 @@
 // Mirrors the DTOs in Vilco.Application. Keep in step with /openapi/v1.json.
 
 export type OrganizationRole = "Viewer" | "Member" | "Admin" | "Owner";
+export type ProjectKind = "Design" | "Code";
 export type GenerationScope = "Ui" | "Backend" | "Fullstack";
 export type AssetProcessingStatus = "Pending" | "Ready" | "Failed" | "Cancelled";
 export type ProjectStatus =
@@ -48,6 +49,7 @@ export interface Project {
   name: string;
   description: string;
   status: ProjectStatus;
+  kind: ProjectKind;
   generationScope: GenerationScope;
   createdAtUtc: string;
   updatedAtUtc: string;
@@ -102,6 +104,7 @@ export interface AiConnection {
   hasKey: boolean;
   inputPrice: number;
   outputPrice: number;
+  contextTokens: number;
 }
 
 export interface AnalysisOptions {
@@ -347,6 +350,80 @@ export interface GenerationDetail {
   captures: Capture[];
   repair: { isAvailable: boolean; attemptsLeft: number; reason: string | null };
   betterVersionId: string | null;
+}
+
+export interface CodeCheck {
+  directory: string;
+  name: string;
+  status: string;
+  durationMs: number;
+  log: string;
+}
+
+export interface CodeCheckResult {
+  checks: CodeCheck[];
+  failureMessage: string | null;
+}
+
+export interface CodeVersion {
+  id: string;
+  number: number;
+  fileName: string;
+  sizeBytes: number;
+  status: "Checking" | "Ready" | "Rejected";
+  failureSummary: string | null;
+  overview: {
+    files: number;
+    ignored: number;
+    languages: { name: string; files: number }[];
+    withheld: string[];
+    noChecksReason: string | null;
+  } | null;
+  checks: CodeCheckResult | null;
+  changeId: string | null;
+  createdAtUtc: string;
+}
+
+export interface CodeChange {
+  id: string;
+  projectId: string;
+  baseVersionNumber: number;
+  request: string;
+  status: "Running" | "Proposed" | "Accepted" | "Discarded" | "Failed" | "Cancelled";
+  stage: "Writing" | "Checking";
+  attempt: number;
+  model: string;
+  summary: string | null;
+  madeChecksWorse: boolean | null;
+  failureSummary: string | null;
+  createdAtUtc: string;
+}
+
+export interface Codebase {
+  current: CodeVersion | null;
+  versions: CodeVersion[];
+  changes: CodeChange[];
+  ai: AnalysisOptions["ai"];
+}
+
+export interface DiffFile {
+  path: string;
+  kind: "added" | "modified" | "deleted";
+  added: number;
+  removed: number;
+  isTest: boolean;
+  hunks: { oldStart: number; newStart: number; lines: { kind: "Same" | "Removed" | "Added"; text: string }[] }[];
+}
+
+export interface CodeChangeDetail {
+  change: CodeChange;
+  files: DiffFile[];
+  before: CodeCheckResult | null;
+  after: CodeCheckResult | null;
+  noChecksReason: string | null;
+  suppressions: string[];
+  estimatedCostUsd: number;
+  canAccept: boolean;
 }
 
 export interface Page<T> {

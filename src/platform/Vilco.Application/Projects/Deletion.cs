@@ -161,6 +161,9 @@ public sealed class PurgeProjectHandler(IVilcoDbContext database, IObjectStorage
 
     private async Task DeleteRowsAsync(Guid projectId, CancellationToken token)
     {
+        await database.CodeChanges.Where(row => row.ProjectId == projectId).ExecuteDeleteAsync(token);
+        await database.CodeVersions.Where(row => row.ProjectId == projectId).ExecuteDeleteAsync(token);
+
         // Checks, pictures and quality issues go with their generation, and elements with their screen.
         await database.Generations.Where(row => row.ProjectId == projectId).ExecuteDeleteAsync(token);
         var blueprints = database.Blueprints.Where(row => row.ProjectId == projectId).Select(row => row.Id);

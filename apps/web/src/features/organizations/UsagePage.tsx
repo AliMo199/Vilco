@@ -17,6 +17,7 @@ const items: Record<string, { label: string; isMonthly: boolean; format: (value:
   storage_bytes: { label: "Stored designs and downloads", isMonthly: false, format: megabytes },
   analyzed_screens: { label: "Analyzed screens", isMonthly: true, format: number },
   generations: { label: "Generated applications, with repairs", isMonthly: true, format: number },
+  code_changes: { label: "Changes to existing code", isMonthly: true, format: number },
   build_minutes: { label: "Build and test minutes", isMonthly: true, format: number },
   ai_cost_usd: { label: "Estimated cost of external AI", isMonthly: true, format: money },
 };

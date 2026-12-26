@@ -62,15 +62,15 @@ function ConnectionForm({ path, connection }: { path: string; connection: AiConn
   const [model, setModel] = useState(connection?.model ?? "");
   const isCompatible = service.kind === "Compatible";
   const destination = { kind: service.kind, baseUrl: isCompatible ? baseUrl : null, apiKey: apiKey === "" ? null : apiKey };
-  const keepsKey =
-    connection?.hasKey === true && connection.kind === service.kind && (!isCompatible || connection.baseUrl === baseUrl);
+  const keepsSettings = connection?.kind === service.kind && (!isCompatible || connection.baseUrl === baseUrl);
+  const keepsKey = keepsSettings && connection.hasKey;
 
   const models = useMutation({
     mutationFn: () => api<{ models: string[]; problem: string | null }>("POST", `${path}/models`, destination),
   });
   const save = useMutation({
-    mutationFn: async (prices: { inputPrice: number | null; outputPrice: number | null }) => {
-      await api("PUT", path, { ...destination, model, ...prices });
+    mutationFn: async (numbers: Record<string, number | null>) => {
+      await api("PUT", path, { ...destination, model, ...numbers });
       setApiKey("");
       return api<{ works: boolean; problem: string | null }>("POST", `${path}/test`);
     },
@@ -96,11 +96,15 @@ function ConnectionForm({ path, connection }: { path: string; connection: AiConn
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const price = (name: string) => {
+    const read = (name: string) => {
       const value = form.get(name) as string;
       return value === "" ? null : Number(value);
     };
-    save.mutate({ inputPrice: price("inputPrice"), outputPrice: price("outputPrice") });
+    save.mutate({
+      inputPrice: read("inputPrice"),
+      outputPrice: read("outputPrice"),
+      contextTokens: read("contextTokens"),
+    });
   }
 
   return (
@@ -177,16 +181,26 @@ function ConnectionForm({ path, connection }: { path: string; connection: AiConn
         )}
         {models.isError && problems.baseUrl === undefined && <ErrorNotice error={models.error} />}
       </div>
-      <details className="text-sm" open={errors.inputPrice !== undefined || undefined}>
-        <summary className="cursor-pointer font-medium">Prices</summary>
+      <details className="text-sm" open={errors.inputPrice !== undefined || errors.contextTokens !== undefined || undefined}>
+        <summary className="cursor-pointer font-medium">Prices and size</summary>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <TextField
+            label="Context in tokens"
+            name="contextTokens"
+            type="number"
+            min={4000}
+            max={2000000}
+            defaultValue={connection === null || !keepsSettings ? "" : connection.contextTokens}
+            hint="How much text the model can read at once. Empty: 16,000 for your own server, 200,000 for Anthropic and OpenAI. Ollama must be started with the same number."
+            error={errors.contextTokens}
+          />
           <TextField
             label="Dollars per million input tokens"
             name="inputPrice"
             type="number"
             min={0}
             step="any"
-            defaultValue={connection === null || !keepsKey ? "" : connection.inputPrice}
+            defaultValue={connection === null || !keepsSettings ? "" : connection.inputPrice}
             hint="Empty: Vilco uses the list price if it knows the model, and 0 for your own server."
             error={errors.inputPrice}
           />
@@ -196,13 +210,13 @@ function ConnectionForm({ path, connection }: { path: string; connection: AiConn
             type="number"
             min={0}
             step="any"
-            defaultValue={connection === null || !keepsKey ? "" : connection.outputPrice}
+            defaultValue={connection === null || !keepsSettings ? "" : connection.outputPrice}
           />
         </div>
       </details>
       <Notice tone="info">
-        By saving, you allow Vilco to send the screens of every project in this organization, and the text in them, to this
-        service when someone starts an analysis with it.
+        By saving, you allow Vilco to send screens and code of the projects in this organization to this service, when
+        someone starts an analysis or a code change with it. Files that can hold passwords are never sent.
       </Notice>
       {save.isError && Object.keys(errors).length === 0 && <ErrorNotice error={save.error} />}
       {save.data?.works === true && <Notice tone="success">Saved. The model answers and can read pictures.</Notice>}
@@ -252,8 +266,8 @@ export function AiConnectionPage() {
     <div className="space-y-6">
       <PageHeading title={`AI for ${organization?.name ?? "your organization"}`} />
       <p className="max-w-2xl text-sm text-muted">
-        Vilco works without AI. A model helps it to name and group what it sees. You choose which one, and it can run on your
-        own computer, so that nothing leaves it.
+        Vilco works without AI. A model helps it to understand designs, and it is needed to change existing
+        code. You choose which one. It can run on your own computer, so that nothing leaves it.
       </p>
       {!canEdit && (
         <Notice tone="info">

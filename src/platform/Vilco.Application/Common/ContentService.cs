@@ -27,6 +27,20 @@ public sealed class ContentService(IVilcoDbContext database, IObjectStorage stor
                     .FirstOrDefaultAsync(cancellationToken),
                 "image/png",
                 "difference.png"),
+            ContentKind.Code => (
+                await database.CodeVersions
+                    .Where(version => version.Id == id)
+                    .Select(version => version.ArchiveKey)
+                    .FirstOrDefaultAsync(cancellationToken),
+                "application/zip",
+                "code.zip"),
+            ContentKind.Patch => (
+                await database.CodeChanges
+                    .Where(change => change.Id == id)
+                    .Select(change => change.PatchKey)
+                    .FirstOrDefaultAsync(cancellationToken),
+                "text/x-patch",
+                "change.patch"),
             _ => (
                 await database.Generations
                     .Where(generation => generation.Id == id)
@@ -38,7 +52,7 @@ public sealed class ContentService(IVilcoDbContext database, IObjectStorage stor
         var content = key is null ? null : await storage.OpenReadAsync(key, cancellationToken);
         return content is null
             ? throw NotFound()
-            : new LinkedContent(content, mediaType, fileName, kind == ContentKind.Archive);
+            : new LinkedContent(content, mediaType, fileName, kind is ContentKind.Archive or ContentKind.Code or ContentKind.Patch);
     }
 
     private static ResourceNotFoundException NotFound() => new("Content");

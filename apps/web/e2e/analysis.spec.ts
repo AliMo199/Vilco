@@ -21,7 +21,7 @@ test("screens become an approved blueprint", async ({ page }, testInfo) => {
   ]);
   await expect(page.getByText("Ready", { exact: true })).toHaveCount(2);
 
-  await expect(page.getByRole("radio", { name: /With an AI provider/ })).toBeDisabled();
+  await expect(page.getByRole("radio", { name: /With an AI model/ })).toBeDisabled();
   await expectAccessible(page);
   await page.getByRole("button", { name: "Analyze designs" }).click();
   await expect(page.getByText(/^Analyzing: /)).toBeVisible();

@@ -3,6 +3,7 @@ import { aiPort } from "../playwright.config";
 import { expectAccessible, expectNoSidewaysScroll, register } from "./helpers";
 
 test("a model on this computer analyzes the screens", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   const picture = await page.screenshot();

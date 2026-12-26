@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Vilco.Application.Analysis;
 using Vilco.Application.Blueprints;
+using Vilco.Application.Codebases;
 using Vilco.Application.Generation;
 using Vilco.Application.Jobs;
 using Vilco.Infrastructure.Analysis;
@@ -26,18 +27,26 @@ public sealed class GenerationEngineClient(HttpClient client) : IGenerationEngin
     }
 }
 
-public sealed class ExecutionServiceClient(HttpClient client) : IExecutionService
+public sealed class ExecutionServiceClient(HttpClient client) : IExecutionService, ICodeChecker
 {
-    public async Task<BuildResult> BuildAsync(GeneratedProject project, CancellationToken cancellationToken)
+    public Task<BuildResult> BuildAsync(GeneratedProject project, CancellationToken cancellationToken) =>
+        PostAsync<BuildResult>(
+            "v1/runs",
+            new { project.AdapterId, project.Files, project.Pages, project.Flows, project.Accounts },
+            cancellationToken);
+
+    public Task<CodeCheckResult> CheckAsync(
+        IReadOnlyList<CheckFile> files,
+        IReadOnlyList<string> directories,
+        CancellationToken cancellationToken) =>
+        PostAsync<CodeCheckResult>("v1/code-checks", new { files, directories }, cancellationToken);
+
+    private async Task<T> PostAsync<T>(string path, object body, CancellationToken cancellationToken)
     {
         HttpResponseMessage response;
         try
         {
-            response = await client.PostAsJsonAsync(
-                "v1/runs",
-                new { project.AdapterId, project.Files, project.Pages, project.Flows, project.Accounts },
-                AnalysisJson.Options,
-                cancellationToken);
+            response = await client.PostAsJsonAsync(path, body, AnalysisJson.Options, cancellationToken);
         }
         catch (HttpRequestException)
         {
@@ -48,7 +57,7 @@ public sealed class ExecutionServiceClient(HttpClient client) : IExecutionServic
         {
             return response.StatusCode == HttpStatusCode.ServiceUnavailable
                 ? throw Unavailable()
-                : await ServiceClient.ReadAsync<BuildResult>(response, cancellationToken);
+                : await ServiceClient.ReadAsync<T>(response, cancellationToken);
         }
     }
 

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Vilco.Application.Ai;
 using Vilco.Application.Analysis;
+using Vilco.Application.Codebases;
 using Vilco.Domain.Analysis;
 using Vilco.Domain.Operations;
 using Vilco.Infrastructure.Observability;
@@ -69,7 +70,7 @@ public sealed class DesignProcessorClient(HttpClient client) : IDesignProcessor
     }
 }
 
-public sealed class AiOrchestratorClient(HttpClient client) : IAiOrchestrator, IAiConnectionTester
+public sealed class AiOrchestratorClient(HttpClient client) : IAiOrchestrator, IAiConnectionTester, ICodeEditor
 {
     public Task<AiModels> ListModelsAsync(AiConnectionData connection, CancellationToken cancellationToken) =>
         PostAsync<AiModels>("v1/models", connection, cancellationToken);
@@ -83,6 +84,9 @@ public sealed class AiOrchestratorClient(HttpClient client) : IAiOrchestrator, I
         ScreenObservations observations,
         CancellationToken cancellationToken) =>
         PostAsync<AiScreenResult>("v1/screen-analysis", new { connection, imagePng, observations }, cancellationToken);
+
+    public Task<CodeChangeAnswer> ChangeAsync(CodeChangeOrder order, CancellationToken cancellationToken) =>
+        PostAsync<CodeChangeAnswer>("v1/code-change", order, cancellationToken);
 
     private async Task<T> PostAsync<T>(string path, object body, CancellationToken cancellationToken)
     {

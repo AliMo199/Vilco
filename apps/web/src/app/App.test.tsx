@@ -13,6 +13,7 @@ const project = {
   name: "Storefront",
   description: "",
   status: "Uploading",
+  kind: "Design",
   generationScope: "Fullstack",
   createdAtUtc: "2026-01-01T00:00:00Z",
   updatedAtUtc: "2026-01-01T00:00:00Z",
@@ -162,6 +163,7 @@ describe("App", () => {
       hasKey: false,
       inputPrice: 0,
       outputPrice: 0,
+      contextTokens: 16000,
     };
     let saved = false;
     const fetchMock = mockApi({
@@ -187,6 +189,7 @@ describe("App", () => {
       model: "text-only",
       inputPrice: null,
       outputPrice: null,
+      contextTokens: null,
     });
     expect(await screen.findByRole("button", { name: "Remove text-only" })).toBeTruthy();
   });
@@ -303,6 +306,69 @@ describe("App", () => {
     open("/projects/p1");
     expect(await screen.findByRole("heading", { name: "Storefront" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Delete project" })).toBeNull();
+  });
+
+  it("shows a proposed change and lets a member accept it", async () => {
+    const check = { directory: "", name: "test", durationMs: 5, log: "" };
+    const detail = {
+      change: {
+        id: "c1",
+        projectId: "p1",
+        baseVersionNumber: 1,
+        request: "Say hello",
+        status: "Proposed",
+        stage: "Checking",
+        attempt: 1,
+        model: "coder",
+        summary: "It says hello.",
+        madeChecksWorse: true,
+        failureSummary: null,
+        createdAtUtc: "2026-01-01T00:00:00Z",
+      },
+      files: [
+        {
+          path: "src/a.ts",
+          kind: "modified",
+          added: 1,
+          removed: 1,
+          isTest: false,
+          hunks: [
+            {
+              oldStart: 4,
+              newStart: 4,
+              lines: [
+                { kind: "Same", text: "<b>kept</b>" },
+                { kind: "Removed", text: "hi" },
+                { kind: "Added", text: "hello" },
+              ],
+            },
+          ],
+        },
+      ],
+      before: { checks: [{ ...check, status: "passed" }], failureMessage: null },
+      after: { checks: [{ ...check, status: "failed", log: "expected hello" }], failureMessage: null },
+      noChecksReason: null,
+      suppressions: ["// @ts-ignore"],
+      estimatedCostUsd: 0,
+      canAccept: true,
+    };
+    const fetchMock = mockApi({
+      ...signedInRoutes("Member"),
+      "GET /projects/p1": { body: { ...project, kind: "Code", status: "AnalysisReady" } },
+      "GET /projects/p1/code": { body: { current: null, versions: [], changes: [], ai: null } },
+      "GET /code-changes/c1": { body: detail },
+      "POST /code-changes/c1/accept": { body: {} },
+    });
+    open("/projects/p1/changes/c1");
+    const row = await screen.findByRole("row", { name: /5\s+Removed:.*hi/ });
+    expect(row).toBeTruthy();
+    expect(screen.getByRole("row", { name: /5\s+Added:.*hello/ })).toBeTruthy();
+    expect(screen.getByText(/<b>kept<\/b>/)).toBeTruthy();
+    expect(screen.getByRole("row", { name: /Tests Passed Failed/ })).toBeTruthy();
+    expect(screen.getByText(/A check that passed before fails/)).toBeTruthy();
+    expect(screen.getByText("// @ts-ignore")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Accept the change" }));
+    expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/code-changes/c1/accept"))).toBe(true);
   });
 
   it("offers a retry when loading fails", async () => {

@@ -43,7 +43,8 @@ public sealed record AiConnectionRequest(
     string? Model,
     string? ApiKey,
     decimal? InputPrice,
-    decimal? OutputPrice);
+    decimal? OutputPrice,
+    int? ContextTokens = null);
 
 public sealed record AiConnectionDto(
     AiProviderKind Kind,
@@ -52,6 +53,7 @@ public sealed record AiConnectionDto(
     bool HasKey,
     decimal InputPrice,
     decimal OutputPrice,
+    int ContextTokens,
     DateTime UpdatedAtUtc);
 
 public sealed record AiConnectionStateDto(AiConnectionDto? Connection);
@@ -94,6 +96,12 @@ public sealed class AiConnectionService(
         var (kind, baseUrl) = ReadDestination(input);
         var model = Validate.RequiredText(input.Model, "model", AiConnection.ModelMaxLength);
         var prices = ReadPrices(input, kind, model);
+        var contextTokens = input.ContextTokens ?? (kind == AiProviderKind.Compatible ? 16_000 : 200_000);
+        if (contextTokens is < 4_000 or > 2_000_000)
+        {
+            throw new RequestInvalidException("contextTokens", "Enter a number between 4,000 and 2,000,000.");
+        }
+
         var connection = await FindAsync(organizationId, cancellationToken);
         if (connection is null)
         {
@@ -110,7 +118,7 @@ public sealed class AiConnectionService(
             throw new RequestInvalidException("apiKey", "Enter the API key of this provider.");
         }
 
-        connection.Configure(kind, baseUrl, model, protectedKey, prices.Input, prices.Output, request.UserId, clock.GetUtcNow().UtcDateTime);
+        connection.Configure(kind, baseUrl, model, protectedKey, prices.Input, prices.Output, contextTokens, request.UserId, clock.GetUtcNow().UtcDateTime);
         activity.Audit(
             "ai_connection.saved",
             "organization",
@@ -245,7 +253,7 @@ public sealed class AiConnectionService(
         "key_missing" => "Enter the API key again.",
         "key_rejected" => "The service does not accept this API key.",
         "model_missing" => "The service does not have this model.",
-        "cannot_see" => "The model answers, but it cannot read pictures. Choose one that supports images, often called a vision model.",
+        "cannot_see" => "The model answers, but it cannot read pictures. It can change code, but not analyze designs. For designs, choose a model that supports images, often called a vision model.",
         "unusable_answer" => "The model does not answer in the format that Vilco needs. Try a larger one.",
         "not_an_ai_service" => "Something answered, but it is not an AI service with the interface of OpenAI. The address often ends with /v1.",
         _ => "The service rejected the request.",
@@ -258,6 +266,7 @@ public sealed class AiConnectionService(
         connection.ProtectedKey is not null,
         connection.InputPrice,
         connection.OutputPrice,
+        connection.ContextTokens,
         connection.UpdatedAtUtc);
 
     private Task<AiConnection?> FindAsync(Guid organizationId, CancellationToken cancellationToken) =>

@@ -4,8 +4,8 @@ Last updated: 2026-12-26
 
 ## Current milestone
 
-M0 to M7 meet their exit criteria on a developer machine, with the gaps listed below. M8 has not started. Vilco has not
-been deployed to a real server yet.
+M0 to M7 meet their exit criteria on a developer machine, with the gaps listed below. M8 has begun with changes to existing
+code. Vilco has not been deployed to a real server yet.
 
 ## Repository inspection
 
@@ -20,13 +20,13 @@ been deployed to a real server yet.
 |---|---|---|
 | M0 Engineering foundation | Done locally | Clean build, lint, format and tests; compose services healthy. The CI workflow has never run, because there is no remote. |
 | M1 Platform foundation | Done, with the gaps below | A signed-in user uploads designs securely; tests listed below |
-| M2 Visual intelligence | Done, except Figma and live provider checks | Screenshots are analyzed, reviewed and corrected in the browser tests. Neither AI provider has been called for real. |
+| M2 Visual intelligence | Done, except Figma and live checks of cloud providers | Screenshots are analyzed, reviewed and corrected in the browser tests. A local model was used for real. Anthropic and OpenAI have not been called yet. |
 | M3 Requirements and Blueprint | Done | Browser tests go from screenshots to an approved, locked Blueprint. Direct SQL changes to approved versions are refused. |
 | M4 Frontend generation | Done | Browser tests go from screenshots to a downloaded ZIP. The ZIP also installs, tests and builds in a clean container without Vilco. |
 | M5 Backend/fullstack generation | Done | A generated application registers people and saves records in SQL Server inside the sandbox. A downloaded backend also passes its tests in Microsoft's own containers. |
 | M6 QA and repair | Done, for layout repairs | Browser tests build two applications, compare them with their designs and repair them. Similarity rose from 47% to 65% on a phone layout and from 61% to 64% on a desktop layout. Failing builds or tests are not repaired. |
 | M7 Production hardening | Done locally | The production containers start and pass 17 checks from outside. A destroyed system was restored from a backup with identical files. 50 people at once see 95% of reads in under 50 ms. |
-| M8 Stack expansion | Not started | |
+| M8 Stack expansion | In progress | Changes to existing code work, with checks for npm projects. Other adapters have not started. |
 
 ## Working today
 
@@ -35,7 +35,8 @@ been deployed to a real server yet.
 - Projects: create, list, edit with conflict detection, archive, activity history
 - Design uploads: content checks, limits, deduplication, re-encoding without metadata, thumbnails, deletion
 - Local analysis: OCR, shapes, colors, element types, design tokens, repeated parts, likely navigation
-- External analysis through Anthropic or OpenAI, with admin consent, cost records and a cost limit
+- Analysis with any AI service that an organization connects: a model on the same computer, Anthropic, OpenAI or others
+- Existing code: upload, changes in words, checks before and after, review as a diff, new versions and Git patches
 - Review: correct, accept, reject or add elements; review tokens and navigation; every item shows its evidence
 - Guided questions, requirements with history, and answers that survive a new analysis
 - Blueprints: built from confirmed facts, editable drafts, schema and semantic checks, comparison, immutable approval
@@ -66,11 +67,11 @@ Run on 2026-12-26 on Windows 11 with .NET SDK 11.0.101, Node.js 26.15.1 and Pyth
 | `dotnet build Vilco.slnx` | 0 warnings, 0 errors (warnings are errors) |
 | `dotnet format Vilco.slnx --verify-no-changes` | No changes |
 | `dotnet ef migrations has-pending-model-changes` | None |
-| `node scripts/test-services.mjs` | 207 passed, 0 skipped (103 unit, 104 integration) on the Docker services, three times in a row |
-| `ruff check`, `mypy` (strict), `pytest` in `services` | Clean, clean, 95 passed (18 for images and OCR, 11 for comparing pages, 19 for the AI adapters, 34 for generation, 13 for the sandboxes) |
+| `node scripts/test-services.mjs` | 269 passed, 0 skipped (138 unit, 131 integration) on the Docker services |
+| `ruff check`, `mypy` (strict), `pytest` in `services` | Clean, clean, 171 passed (18 for images and OCR, 11 for comparing pages, 50 for AI services, 43 for changing code, 34 for generation, 15 for the sandboxes) |
 | `npm audit`, `npm run lint`, `npm run build` | 0 vulnerabilities, clean, built |
-| `npm test` | 15 passed |
-| `npm run e2e` | 10 passed (5 flows on desktop and mobile Chromium, with axe WCAG A/AA scans) |
+| `npm test` | 17 passed |
+| `npm run e2e` | 14 passed (7 flows on desktop and mobile Chromium, with axe WCAG A/AA scans) |
 | `node scripts/check-deployment.mjs` | 17 of 17 checks passed on the production containers |
 | `node scripts/backup.mjs` | Verified, detected a damaged and an incomplete backup, and restored a destroyed system with identical files |
 | `node scripts/load-test.mjs 50 60` | 18,680 requests, no errors, 95% of reads under 50 ms with 50,000 projects in the database |
@@ -78,9 +79,15 @@ Run on 2026-12-26 on Windows 11 with .NET SDK 11.0.101, Node.js 26.15.1 and Pyth
 
 OSV.dev was also queried for real: it knew no problems in the packages of the templates on 2026-12-26.
 
-The AI adapters are tested against simulated responses that follow the providers' current documentation. No request
-has been sent to Anthropic or OpenAI. The local analyzer has only been checked on synthetic screens and Vilco's own
-pages. There is no accuracy benchmark yet.
+A local model was used for real on 2026-12-26, through Ollama on the development machine (RTX 3070, 8 GB):
+
+- `medgemma:4b` described Vilco's own sign-in screen correctly, with all 7 elements, after one rejected answer.
+- `qwen2.5-coder:7b` got four small requests about Vilco's own web app (46 files). One result was right. One broke checks,
+  could not be repaired and was marked so. Two passed every check but did not do exactly what was asked. Small models need a
+  careful review, and Vilco cannot recognize a wrong change that passes the checks.
+
+Anthropic and OpenAI are tested against simulated responses that follow their documentation. No request has been sent to
+them. The local analyzer has only been checked on synthetic screens and Vilco's own pages. There is no benchmark yet.
 
 ## Known limitations
 
@@ -125,6 +132,10 @@ Smaller gaps:
   the generated application.
 - Navigation and other control actions cannot be edited in a Blueprint draft. Change the answers and rebuild.
 - Rebuilding a Blueprint discards edits made in the current draft.
+- Existing code: only npm projects with a `package-lock.json` are checked. Yarn, pnpm, private registries and packages that
+  need install scripts are not supported. Vilco cannot add packages, and at most 50 MB can be uploaded.
+- Files of existing code are chosen by names and words, so in large projects a model can miss a file that matters.
+- Restoring a backup without the data protection keys means that people must enter their AI keys again.
 - Text from a deleted design file remains in existing Blueprint versions until the project is deleted. The app says so.
 
 ## Decisions
@@ -136,12 +147,12 @@ See [adr](adr). Two differ from the pack:
 
 ## Needs a decision from the owner
 
-- **AI provider key.** External analysis is approved and built, but needs a provider choice and an API key.
-- **Limits and retention.** The numbers in [operations.md](operations.md) are assumptions.
+- **Retention.** The numbers in [operations.md](operations.md) are assumptions. The limits are confirmed.
 - **SMTP account, domain and hosting**, before any deployment.
 
 ## Next actions
 
-1. Deploy to a real server, and let someone else review the security.
-2. M8: more adapters, and changes to existing code. Decide which one is worth the most first.
-3. With an AI key: run external analysis on real screens and check quality and cost.
+1. M8: check changes to .NET projects in the sandbox, and support pnpm and Yarn.
+2. M8: let a change add packages, with the same checks as the rest.
+3. Deploy to a real server, and let someone else review the security.
+4. Test Anthropic and OpenAI with real keys. Only a local model has been used for real.

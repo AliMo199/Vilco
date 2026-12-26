@@ -43,6 +43,9 @@ public sealed class AiConnection
 
     public decimal OutputPrice { get; private set; }
 
+    /// <summary>How much text the model can take at once. Local models often take less than they could.</summary>
+    public int ContextTokens { get; private set; }
+
     public Guid ConfiguredByUserId { get; private set; }
 
     public DateTime UpdatedAtUtc { get; private set; }
@@ -62,6 +65,7 @@ public sealed class AiConnection
         string? protectedKey,
         decimal inputPrice,
         decimal outputPrice,
+        int contextTokens,
         Guid userId,
         DateTime nowUtc)
     {
@@ -81,6 +85,7 @@ public sealed class AiConnection
         ProtectedKey = protectedKey;
         InputPrice = inputPrice;
         OutputPrice = outputPrice;
+        ContextTokens = contextTokens;
         ConfiguredByUserId = userId;
         UpdatedAtUtc = nowUtc;
     }

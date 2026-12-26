@@ -1,6 +1,7 @@
 using Vilco.Application.Ai;
 using Vilco.Application.Analysis;
 using Vilco.Application.Blueprints;
+using Vilco.Application.Codebases;
 using Vilco.Application.Generation;
 
 namespace Vilco.IntegrationTests;
@@ -9,7 +10,8 @@ namespace Vilco.IntegrationTests;
 /// Stands in for the Python services. Every screen has a card with a button. The screen name is the
 /// image's width, and a button leads to the screen that is one pixel wider.
 /// </summary>
-public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator, IAiConnectionTester, IGenerationEngine, IExecutionService, IDependencyScanner
+public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator, IAiConnectionTester, IGenerationEngine, IExecutionService, IDependencyScanner,
+    ICodeEditor, ICodeChecker
 {
     private int _buildCalls;
 
@@ -20,6 +22,15 @@ public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator, IA
     public List<AiConnectionData> AiConnections { get; } = [];
 
     public string? AiProblem { get; set; }
+
+    /// <summary>Orders to change code, as the AI service would get them.</summary>
+    public List<CodeChangeOrder> CodeOrders { get; } = [];
+
+    public Func<CodeChangeOrder, CodeChangeAnswer>? ChangeCode { get; set; }
+
+    public Func<IReadOnlyList<CheckFile>, CodeCheckResult>? CheckCode { get; set; }
+
+    public IReadOnlyList<CheckFile> CheckedFiles { get; private set; } = [];
 
     public Func<int, AiScreenResult>? AiAnswer { get; set; }
 
@@ -50,6 +61,10 @@ public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator, IA
     {
         AiConnections.Clear();
         AiProblem = null;
+        CodeOrders.Clear();
+        ChangeCode = null;
+        CheckCode = null;
+        CheckedFiles = [];
         AiAnswer = null;
         ChangeObservation = null;
         RejectImages = false;
@@ -143,6 +158,34 @@ public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator, IA
         IReadOnlyList<PackageInfo> packages,
         CancellationToken cancellationToken) =>
         Task.FromResult(Scan is null ? [] : Scan());
+
+    public static CodeChangeAnswer CodeAnswer(params EditorChange[] changes) =>
+        new("Says hello.", changes, null, null, false, [Execution("succeeded", 0.25m)]);
+
+    public Task<CodeChangeAnswer> ChangeAsync(CodeChangeOrder order, CancellationToken cancellationToken)
+    {
+        CodeOrders.Add(order);
+        return Task.FromResult(ChangeCode?.Invoke(order)
+            ?? CodeAnswer(new EditorChange("src/index.ts", "modified", "export const hello = \"hello\";\n")));
+    }
+
+    /// <summary>The test script fails as long as a file contains the word "broken".</summary>
+    public Task<CodeCheckResult> CheckAsync(
+        IReadOnlyList<CheckFile> files,
+        IReadOnlyList<string> directories,
+        CancellationToken cancellationToken)
+    {
+        CheckedFiles = files;
+        var isBroken = files.Any(file => file.Content.Contains("broken", StringComparison.Ordinal));
+        return Task.FromResult(CheckCode?.Invoke(files) ?? new CodeCheckResult(
+            [
+                new(directories[0], "install", "passed", 5, ""),
+                new(directories[0], "lint", "failed", 5, "old problem"),
+                new(directories[0], "test", isBroken ? "failed" : "passed", 5, isBroken ? "expected hello" : ""),
+            ],
+            null,
+            null));
+    }
 
     public Task<AiModels> ListModelsAsync(AiConnectionData connection, CancellationToken cancellationToken)
     {

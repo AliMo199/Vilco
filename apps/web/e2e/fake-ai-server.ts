@@ -1,4 +1,5 @@
-// Stands in for a model on the user's computer. It answers the connection test and describes every screen as one heading.
+// Stands in for a model on the user's computer. It answers the connection test, describes every screen as one heading, and
+// changes a greeting: wrong at first, and right after the tests complained.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 interface Text {
@@ -8,7 +9,7 @@ interface Text {
 }
 
 interface ChatRequest {
-  messages: [unknown, { content: { type: string; text?: string }[] }];
+  messages: [unknown, { content: string | { type: string; text?: string }[] }];
 }
 
 function describeScreen(measurements: string) {
@@ -30,6 +31,33 @@ function describeScreen(measurements: string) {
   };
 }
 
+function changeGreeting(question: string) {
+  const isRepair = question.includes("<check_results>");
+  return {
+    summary: "Greets people with their name.",
+    problem: null,
+    edits: [
+      {
+        path: "greet.js",
+        action: "replace",
+        search: isRepair ? "return `Hi ${name}`;" : 'return "Hello";',
+        replace: isRepair ? 'return name ? `Hello ${name}` : "Hello";' : "return `Hi ${name}`;",
+      },
+      ...(isRepair
+        ? []
+        : [
+            {
+              path: "greet-name.test.js",
+              action: "create",
+              search: "",
+              replace:
+                'import assert from "node:assert";\nimport test from "node:test";\nimport { greet } from "./greet.js";\n\ntest("uses the name", () => {\n  assert.match(greet("Ada"), /Ada/);\n});\n',
+            },
+          ]),
+    ],
+  };
+}
+
 async function answer(request: IncomingMessage, response: ServerResponse) {
   response.setHeader("Content-Type", "application/json");
   if (request.method === "GET") {
@@ -41,9 +69,14 @@ async function answer(request: IncomingMessage, response: ServerResponse) {
     parts.push(part as Buffer);
   }
   const [, user] = (JSON.parse(Buffer.concat(parts).toString()) as ChatRequest).messages;
-  const text = user.content.find((part) => part.type === "text")?.text ?? "";
+  const text =
+    typeof user.content === "string" ? user.content : (user.content.find((part) => part.type === "text")?.text ?? "");
   const measurements = /<measurements>\n(.*)\n<\/measurements>/s.exec(text);
-  const content = measurements?.[1] === undefined ? { word: "Harbor" } : describeScreen(measurements[1]);
+  const content = text.startsWith("<files>")
+    ? changeGreeting(text)
+    : measurements?.[1] === undefined
+      ? { word: "Harbor" }
+      : describeScreen(measurements[1]);
   response.end(
     JSON.stringify({
       choices: [{ message: { role: "assistant", content: JSON.stringify(content) }, finish_reason: "stop" }],

@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Vilco.Application.Ai;
 using Vilco.Application.Analysis;
+using Vilco.Application.Codebases;
 using Vilco.Application.Generation;
 using Vilco.Application.Usage;
 using Vilco.Infrastructure.Background;
@@ -190,6 +191,8 @@ public sealed class PlatformFixture : WebApplicationFactory<Program>, IAsyncLife
             services.AddSingleton<IGenerationEngine>(Analysis);
             services.AddSingleton<IExecutionService>(Analysis);
             services.AddSingleton<IDependencyScanner>(Analysis);
+            services.AddSingleton<ICodeEditor>(Analysis);
+            services.AddSingleton<ICodeChecker>(Analysis);
             services.AddTransient(_ => Quotas);
         });
     }
@@ -237,9 +240,9 @@ public sealed class TestUser(HttpClient client)
         Assert.True(result.Status == 200, $"returned {result.Status}: {result.Json}");
     }
 
-    public async Task<Guid> CreateProjectAsync(string name = "Storefront")
+    public async Task<Guid> CreateProjectAsync(string name = "Storefront", string kind = "Design")
     {
-        var result = await SendAsync(HttpMethod.Post, "/api/v1/projects", new { OrganizationId, name });
+        var result = await SendAsync(HttpMethod.Post, "/api/v1/projects", new { OrganizationId, name, kind });
         Assert.Equal(201, result.Status);
         return result.Json!["id"]!.GetValue<Guid>();
     }

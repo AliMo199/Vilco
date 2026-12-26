@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Vilco.Domain.Analysis;
 using Vilco.Domain.Blueprints;
+using Vilco.Domain.Codebases;
 using Vilco.Domain.DesignAssets;
 using Vilco.Domain.Generation;
 using Vilco.Domain.Jobs;
@@ -54,6 +55,10 @@ public interface IVilcoDbContext
     DbSet<GenerationCapture> GenerationCaptures { get; }
 
     DbSet<QualityIssue> QualityIssues { get; }
+
+    DbSet<CodeVersion> CodeVersions { get; }
+
+    DbSet<CodeChange> CodeChanges { get; }
 
     DbSet<UsageRecord> UsageRecords { get; }
 
@@ -110,6 +115,8 @@ public enum ContentKind
     Capture,
     Difference,
     Archive,
+    Code,
+    Patch,
 }
 
 public interface IContentLinkService

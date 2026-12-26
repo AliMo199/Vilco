@@ -1,4 +1,4 @@
-import type { GenerationScope, ProjectStatus } from "../../lib/types";
+import type { GenerationScope, Project, ProjectStatus } from "../../lib/types";
 
 export const scopeLabels: Record<GenerationScope, string> = {
   Fullstack: "Full stack",
@@ -26,6 +26,23 @@ export const statusLabels: Record<ProjectStatus, { label: string; tone: Tone }> 
   Archived: { label: "Archived", tone: "neutral" },
 };
 
+/** The same states mean something else when a project holds code. */
+export function describeStatus({ kind, status }: Pick<Project, "kind" | "status">): { label: string; tone: Tone } {
+  if (kind === "Code") {
+    if (status === "Processing") {
+      return { label: "Working", tone: "active" };
+    }
+    if (status === "AnalysisReady") {
+      return { label: "Ready for changes", tone: "good" };
+    }
+  }
+  return statusLabels[status];
+}
+
+export function describeKind({ kind, generationScope }: Pick<Project, "kind" | "generationScope">): string {
+  return kind === "Code" ? "Existing code" : scopeLabels[generationScope];
+}
+
 const actionLabels: Record<string, string> = {
   "project.created": "created the project",
   "project.updated": "edited the project details",
@@ -42,6 +59,11 @@ const actionLabels: Record<string, string> = {
   "blueprint.revised": "started a new draft from an earlier blueprint",
   "blueprint.approved": "approved a blueprint",
   "requirement.added": "added a requirement",
+  "code.uploaded": "uploaded code",
+  "code.change_requested": "asked for a code change",
+  "code.change_accepted": "accepted a code change",
+  "code.change_discarded": "discarded a code change",
+  "code.change_cancelled": "cancelled a code change",
   "analysis.started": "started a design analysis",
   "analysis.cancelled": "cancelled a design analysis",
 };

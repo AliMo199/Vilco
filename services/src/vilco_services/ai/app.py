@@ -14,6 +14,7 @@ from ..contracts import (
 )
 from ..http import create_app, read_body, required_setting
 from .analysis import ScreenAnalyst
+from .code_change import CodeChangeRequest, CodeChangeResponse, CodeEditor
 from .connection import list_models, open_connection, try_connection
 from .providers import Price, ProviderError
 
@@ -38,6 +39,17 @@ def analyze(body: ScreenAnalysisRequest) -> ScreenAnalysisResponse:
     return ScreenAnalyst(provider, price).analyze(body.image_png, body.observations)
 
 
+def change_code(body: CodeChangeRequest) -> CodeChangeResponse:
+    connection = body.connection
+    try:
+        provider = open_connection(connection)
+    except ProviderError:
+        return CodeChangeResponse(
+            summary="", changes=[], problem=None, failure_code="ai_rejected", retryable=False, executions=[]
+        )
+    return CodeEditor(provider, Price(connection.input_price, connection.output_price)).change(body)
+
+
 def create() -> FastAPI:
     app = create_app("Vilco AI orchestrator", required_setting("VILCO_SERVICE_KEY"))
     protected = [app.state.require_key]
@@ -53,5 +65,9 @@ def create() -> FastAPI:
     @app.post("/v1/screen-analysis", dependencies=protected)
     async def analyze_screen(request: Request) -> ScreenAnalysisResponse:
         return await run_in_threadpool(analyze, await read(request, ScreenAnalysisRequest))
+
+    @app.post("/v1/code-change", dependencies=protected)
+    async def code_change(request: Request) -> CodeChangeResponse:
+        return await run_in_threadpool(change_code, await read(request, CodeChangeRequest))
 
     return app

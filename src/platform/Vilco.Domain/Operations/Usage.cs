@@ -36,6 +36,9 @@ public static class UsageOperations
     /// <summary>Counts screens.</summary>
     public const string Analysis = "analyzed_screens";
 
+    /// <summary>Counts changes to existing code.</summary>
+    public const string CodeChange = "code_change";
+
     /// <summary>Counts tokens. The only operation with a cost.</summary>
     public const string Ai = "ai_tokens";
 }

@@ -14,7 +14,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund \
   && apt-get install -y --no-install-recommends fonts-inter \
   && rm -rf /var/lib/apt/lists/* /root/.npm
 
-COPY sandbox/runner/common.mjs sandbox/runner/react.mjs ./
+COPY sandbox/runner/common.mjs sandbox/runner/react.mjs sandbox/runner/code.mjs ./
 RUN useradd --uid 10002 --no-create-home --shell /usr/sbin/nologin sandbox
 USER 10002
 WORKDIR /work

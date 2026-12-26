@@ -5,7 +5,7 @@ import { Badge, Button, buttonClass, ErrorNotice, Loading, PageHeading, TextFiel
 import { api } from "../../lib/api";
 import { useOrganizations } from "../../lib/session";
 import { hasRole, type Page, type Project } from "../../lib/types";
-import { formatDate, scopeLabels, statusLabels } from "./labels";
+import { describeKind, describeStatus, formatDate } from "./labels";
 
 /** For people whose last organization was deleted. */
 function NewOrganization() {
@@ -70,9 +70,9 @@ export function DashboardPage() {
       {projects.isError && <ErrorNotice error={projects.error} onRetry={() => void projects.refetch()} />}
       {projects.data?.totalCount === 0 && (
         <div className="rounded-lg border border-dashed border-slate-400 bg-white px-6 py-14 text-center">
-          <h2 className="font-semibold">Start with your screens</h2>
+          <h2 className="font-semibold">Start with your screens or your code</h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted">
-            A project holds the screenshots and designs for one application. Create one, then add your images.
+            A project holds the designs for a new application, or the code of an existing one.
           </p>
         </div>
       )}
@@ -80,14 +80,14 @@ export function DashboardPage() {
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {projects.data.items.map((project) => (
             <li key={project.id} className="relative rounded-lg border border-line bg-white p-5 hover:border-accent">
-              <Badge tone={statusLabels[project.status].tone}>{statusLabels[project.status].label}</Badge>
+              <Badge tone={describeStatus(project).tone}>{describeStatus(project).label}</Badge>
               <h2 className="mt-3 font-semibold break-words">
                 <Link className="after:absolute after:inset-0" to={`/projects/${project.id}`}>
                   {project.name}
                 </Link>
               </h2>
               <p className="mt-1 text-sm text-muted">
-                {names.get(project.organizationId)} · {scopeLabels[project.generationScope]}
+                {names.get(project.organizationId)} · {describeKind(project)}
               </p>
               <p className="mt-3 text-xs text-muted">Updated {formatDate(project.updatedAtUtc)}</p>
             </li>

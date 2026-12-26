@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Vilco.Application.Common;
 using Vilco.Domain.Analysis;
 using Vilco.Domain.Blueprints;
+using Vilco.Domain.Codebases;
 using Vilco.Domain.DesignAssets;
 using Vilco.Domain.Generation;
 using Vilco.Domain.Jobs;
@@ -62,6 +63,10 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
 
     public DbSet<QualityIssue> QualityIssues => Set<QualityIssue>();
 
+    public DbSet<CodeVersion> CodeVersions => Set<CodeVersion>();
+
+    public DbSet<CodeChange> CodeChanges => Set<CodeChange>();
+
     public DbSet<UsageRecord> UsageRecords => Set<UsageRecord>();
 
     public DbSet<PlatformJob> Jobs => Set<PlatformJob>();
@@ -76,6 +81,10 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
         configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
         configurationBuilder.Properties<OrganizationRole>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<AiProviderKind>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<ProjectKind>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<CodeVersionStatus>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<CodeChangeStatus>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<CodeChangeStage>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<ProjectStatus>().HaveConversion<string>().HaveMaxLength(30);
         configurationBuilder.Properties<GenerationScope>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<AssetProcessingStatus>().HaveConversion<string>().HaveMaxLength(20);
@@ -199,6 +208,7 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
         AnalysisModel.Configure(builder);
         BlueprintModel.Configure(builder);
         GenerationModel.Configure(builder);
+        CodeModel.Configure(builder);
 
         builder.Entity<PlatformJob>(job =>
         {

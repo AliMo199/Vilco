@@ -33,11 +33,11 @@ def create_app(title: str, service_key: str) -> FastAPI:
     return app
 
 
-async def read_body(request: Request) -> bytes:
+async def read_body(request: Request, limit: int = MAX_BODY_BYTES) -> bytes:
     """Stops reading at the limit instead of trusting Content-Length."""
     body = bytearray()
     async for chunk in request.stream():
         body.extend(chunk)
-        if len(body) > MAX_BODY_BYTES:
+        if len(body) > limit:
             raise HTTPException(status_code=413, detail="The request is too large.")
     return bytes(body)

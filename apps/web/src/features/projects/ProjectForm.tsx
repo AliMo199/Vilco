@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { ReactNode, SubmitEvent } from "react";
+import { type ReactNode, type SubmitEvent, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button, ErrorNotice, Loading, PageHeading, SelectField, TextArea, TextField } from "../../components/ui";
 import { api, ApiError } from "../../lib/api";
 import { useOrganizations } from "../../lib/session";
-import { hasRole, type Project } from "../../lib/types";
+import { hasRole, type Project, type ProjectKind } from "../../lib/types";
 import { scopeLabels } from "./labels";
 
 interface ProjectFormProps {
@@ -17,6 +17,7 @@ interface ProjectFormProps {
 
 export function ProjectForm({ project, submitLabel, children, save, onSaved }: ProjectFormProps) {
   const client = useQueryClient();
+  const [kind, setKind] = useState<ProjectKind>(project?.kind ?? "Design");
   const mutation = useMutation({
     mutationFn: save,
     onSuccess: async (saved) => {
@@ -30,7 +31,10 @@ export function ProjectForm({ project, submitLabel, children, save, onSaved }: P
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    mutation.mutate(Object.fromEntries(new FormData(event.currentTarget)));
+    mutation.mutate({
+      generationScope: project?.generationScope ?? "Fullstack",
+      ...Object.fromEntries(new FormData(event.currentTarget)),
+    });
   }
 
   return (
@@ -44,7 +48,18 @@ export function ProjectForm({ project, submitLabel, children, save, onSaved }: P
         defaultValue={project?.description}
         error={errors.description}
       />
-      <SelectField
+      {project === undefined && (
+        <SelectField
+          label="What do you start from?"
+          name="kind"
+          value={kind}
+          onChange={(event) => { setKind(event.target.value as ProjectKind); }}
+        >
+          <option value="Design">Pictures of screens, to build a new application</option>
+          <option value="Code">Existing code, to change it</option>
+        </SelectField>
+      )}
+      {kind === "Design" && <SelectField
         label="What should Vilco generate?"
         name="generationScope"
         defaultValue={project?.generationScope ?? "Fullstack"}
@@ -55,7 +70,7 @@ export function ProjectForm({ project, submitLabel, children, save, onSaved }: P
             {label}
           </option>
         ))}
-      </SelectField>
+      </SelectField>}
       {children}
       <Button type="submit" disabled={mutation.isPending}>
         {mutation.isPending ? "Saving…" : submitLabel}

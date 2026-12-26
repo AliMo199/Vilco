@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using Vilco.Application.Ai;
 using Vilco.Application.Analysis;
 using Vilco.Application.Blueprints;
+using Vilco.Application.Codebases;
 using Vilco.Application.Common;
 using Vilco.Application.DesignAssets;
 using Vilco.Application.Generation;
@@ -65,6 +66,12 @@ public static class DependencyInjection
         services.AddScoped<BlueprintReader>();
         services.AddScoped<ContentService>();
         services.AddScoped<GenerationService>();
+        services.AddScoped<CodebaseService>();
+        services.AddScoped<CodeWorkspace>();
+        services.AddScoped<IJobHandler, ImportCodeHandler>();
+        services.AddScoped<IJobHandler, WriteCodeHandler>();
+        services.AddScoped<IJobHandler, CheckCodeHandler>();
+        services.AddSingleton(configuration.GetSection("Code").Get<CodeLimits>() ?? new CodeLimits());
         services.AddScoped<IJobHandler, WriteFilesHandler>();
         services.AddScoped<IJobHandler, BuildProjectHandler>();
         services.AddScoped<IJobHandler, InspectProjectHandler>();
@@ -239,6 +246,7 @@ public static class DependencyInjection
 
         // An answer and one correction. A model on a normal computer can need minutes for each.
         services.AddHttpClient<IAiOrchestrator, AiOrchestratorClient>(client => Prepare(client, TimeSpan.FromMinutes(14)));
+        services.AddHttpClient<ICodeEditor, AiOrchestratorClient>(client => Prepare(client, TimeSpan.FromMinutes(14)));
         services.AddHttpClient<IAiConnectionTester, AiOrchestratorClient>(client => Prepare(client, TimeSpan.FromMinutes(7)));
         void Prepare(HttpClient client, TimeSpan timeout)
         {
@@ -255,13 +263,15 @@ public static class DependencyInjection
         });
 
         // Longer than the sandbox's own limit, plus waiting for a free slot.
-        services.AddHttpClient<IExecutionService, ExecutionServiceClient>(client =>
+        services.AddHttpClient<IExecutionService, ExecutionServiceClient>(PrepareExecution);
+        services.AddHttpClient<ICodeChecker, ExecutionServiceClient>(PrepareExecution);
+        void PrepareExecution(HttpClient client)
         {
             client.BaseAddress = executionUrl;
             client.Timeout = TimeSpan.FromMinutes(14);
             client.MaxResponseContentBufferSize = maxResponseBytes;
             client.DefaultRequestHeaders.Add(ServiceClient.KeyHeader, key);
-        });
+        }
     }
 
     private static void AddDependencyScan(IServiceCollection services, IConfiguration configuration)

@@ -9,6 +9,15 @@ public enum GenerationScope
     Fullstack,
 }
 
+public enum ProjectKind
+{
+    /// <summary>Starts from pictures of screens.</summary>
+    Design,
+
+    /// <summary>Starts from existing source code.</summary>
+    Code,
+}
+
 public sealed class Project
 {
     public const int NameMaxLength = 120;
@@ -29,6 +38,8 @@ public sealed class Project
     public string Description { get; private set; } = string.Empty;
 
     public ProjectStatus Status { get; private set; }
+
+    public ProjectKind Kind { get; private set; }
 
     public GenerationScope GenerationScope { get; private set; }
 
@@ -52,8 +63,10 @@ public sealed class Project
         string name,
         string description,
         GenerationScope scope,
-        DateTime nowUtc) => new()
+        DateTime nowUtc,
+        ProjectKind kind = ProjectKind.Design) => new()
         {
+            Kind = kind,
             Id = Guid.CreateVersion7(),
             OrganizationId = organizationId,
             CreatedByUserId = createdByUserId,
@@ -111,11 +124,31 @@ public sealed class Project
     public void EnsureDesignChangeAllowed()
     {
         EnsureNotArchived();
+        EnsureKind(ProjectKind.Design, "This project holds existing code. Create another project for designs.");
         if (ProjectStatusTransitions.IsActive(Status))
         {
             throw new DomainRuleException(
                 "project_busy",
                 "Design files cannot change while the project is being processed.");
+        }
+    }
+
+    /// <summary>Checks that code may be uploaded or changed in the current state.</summary>
+    public void EnsureCodeChangeAllowed()
+    {
+        EnsureNotArchived();
+        EnsureKind(ProjectKind.Code, "This project holds designs. Create another project for existing code.");
+        if (ProjectStatusTransitions.IsActive(Status))
+        {
+            throw new DomainRuleException("project_busy", "Wait until the current work on the project is done.");
+        }
+    }
+
+    private void EnsureKind(ProjectKind kind, string message)
+    {
+        if (Kind != kind)
+        {
+            throw new DomainRuleException("wrong_project_kind", message);
         }
     }
 

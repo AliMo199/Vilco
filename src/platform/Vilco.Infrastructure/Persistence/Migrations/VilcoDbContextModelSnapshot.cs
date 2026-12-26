@@ -16,7 +16,7 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226050228_AiConnections";
+    public override string LastMigrationId => "20261226052425_ExistingCode";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -452,7 +452,7 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("RunId")
                     .HasColumnType("uniqueidentifier");
 
-                b.Property<Guid>("ScreenId")
+                b.Property<Guid?>("ScreenId")
                     .HasColumnType("uniqueidentifier");
 
                 b.HasKey("Id");
@@ -601,6 +601,169 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Blueprints");
+            });
+
+        modelBuilder.Entity("Vilco.Domain.Codebases.CodeChange", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("AiRevision")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<int>("Attempt")
+                    .HasColumnType("int");
+
+                b.Property<Guid>("BaseVersionId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("ChecksJson")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<DateTime?>("CompletedAtUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<DateTime>("CreatedAtUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("FailureSummary")
+                    .HasMaxLength(2000)
+                    .HasColumnType("nvarchar(2000)");
+
+                b.Property<string>("IdempotencyKey")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<bool?>("MadeChecksWorse")
+                    .HasColumnType("bit");
+
+                b.Property<bool>("MayChangeTests")
+                    .HasColumnType("bit");
+
+                b.Property<string>("Model")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<string>("PatchKey")
+                    .HasMaxLength(320)
+                    .HasColumnType("nvarchar(320)");
+
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Request")
+                    .IsRequired()
+                    .HasMaxLength(4000)
+                    .HasColumnType("nvarchar(4000)");
+
+                b.Property<Guid>("RequestedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("ResultKey")
+                    .HasMaxLength(320)
+                    .HasColumnType("nvarchar(320)");
+
+                b.Property<byte[]>("RowVersion")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("rowversion");
+
+                b.Property<string>("Stage")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<string>("Summary")
+                    .HasMaxLength(4000)
+                    .HasColumnType("nvarchar(4000)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("BaseVersionId");
+
+                b.HasIndex("ProjectId", "CreatedAtUtc");
+
+                b.HasIndex("ProjectId", "IdempotencyKey")
+                    .IsUnique();
+
+                b.ToTable("CodeChanges");
+            });
+
+        modelBuilder.Entity("Vilco.Domain.Codebases.CodeVersion", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("ArchiveKey")
+                    .IsRequired()
+                    .HasMaxLength(320)
+                    .HasColumnType("nvarchar(320)");
+
+                b.Property<string>("ArchiveSha256")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .IsUnicode(false)
+                    .HasColumnType("char(64)")
+                    .IsFixedLength();
+
+                b.Property<long>("ArchiveSizeBytes")
+                    .HasColumnType("bigint");
+
+                b.Property<Guid?>("ChangeId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("ChecksJson")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<DateTime>("CreatedAtUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<Guid>("CreatedByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("FailureSummary")
+                    .HasMaxLength(500)
+                    .HasColumnType("nvarchar(500)");
+
+                b.Property<string>("FileName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<int>("Number")
+                    .HasColumnType("int");
+
+                b.Property<string>("OverviewJson")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<byte[]>("RowVersion")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("rowversion");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ProjectId", "Number")
+                    .IsUnique();
+
+                b.ToTable("CodeVersions");
             });
 
         modelBuilder.Entity("Vilco.Domain.DesignAssets.AssetVariant", b =>
@@ -1188,6 +1351,9 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("ConfiguredByUserId")
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<int>("ContextTokens")
+                    .HasColumnType("int");
+
                 b.Property<decimal>("InputPrice")
                     .HasPrecision(10, 4)
                     .HasColumnType("decimal(10,4)");
@@ -1308,6 +1474,11 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("nvarchar(2000)");
 
                 b.Property<string>("GenerationScope")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<string>("Kind")
                     .IsRequired()
                     .HasMaxLength(20)
                     .HasColumnType("nvarchar(20)");
@@ -1724,6 +1895,30 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("Vilco.Domain.Blueprints.ProjectBlueprint", b =>
+            {
+                b.HasOne("Vilco.Domain.Projects.Project", null)
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Vilco.Domain.Codebases.CodeChange", b =>
+            {
+                b.HasOne("Vilco.Domain.Codebases.CodeVersion", null)
+                    .WithMany()
+                    .HasForeignKey("BaseVersionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Vilco.Domain.Projects.Project", null)
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Vilco.Domain.Codebases.CodeVersion", b =>
             {
                 b.HasOne("Vilco.Domain.Projects.Project", null)
                     .WithMany()

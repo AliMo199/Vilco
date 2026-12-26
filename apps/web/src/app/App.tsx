@@ -14,6 +14,7 @@ import { BlueprintPage } from "../features/blueprints/BlueprintPage";
 import { QuestionsPage } from "../features/blueprints/QuestionsPage";
 import { GenerationPage } from "../features/generation/GenerationPage";
 import { MembersPage } from "../features/organizations/MembersPage";
+import { ChangePage } from "../features/code/ChangePage";
 import { AiConnectionPage } from "../features/organizations/AiConnectionPage";
 import { UsagePage } from "../features/organizations/UsagePage";
 import { DashboardPage } from "../features/projects/DashboardPage";
@@ -128,6 +129,7 @@ export function App() {
         <Route path="/projects/:projectId/questions" element={<QuestionsPage />} />
         <Route path="/projects/:projectId/blueprints/:versionId" element={<BlueprintPage />} />
         <Route path="/projects/:projectId/generations/:generationId" element={<GenerationPage />} />
+        <Route path="/projects/:projectId/changes/:changeId" element={<ChangePage />} />
         <Route path="/organizations/:organizationId/members" element={<MembersPage />} />
         <Route path="/organizations/:organizationId/usage" element={<UsagePage />} />
         <Route path="/organizations/:organizationId/ai" element={<AiConnectionPage />} />

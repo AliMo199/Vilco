@@ -19,6 +19,9 @@ public static class JobTypes
     public const string BuildProject = "generation.build";
     public const string InspectProject = "generation.inspect";
     public const string PackageProject = "generation.package";
+    public const string ImportCode = "code.import";
+    public const string WriteCode = "code.write";
+    public const string CheckCode = "code.check";
 }
 
 /// <summary>A failure that retrying cannot fix.</summary>

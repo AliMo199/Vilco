@@ -452,7 +452,8 @@ public sealed class ModelExecution
 
     public required Guid RunId { get; init; }
 
-    public required Guid ScreenId { get; init; }
+    /// <summary>Null for changes to code.</summary>
+    public Guid? ScreenId { get; init; }
 
     public required string Provider { get; init; }
 

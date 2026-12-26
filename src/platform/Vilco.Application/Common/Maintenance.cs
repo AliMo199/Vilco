@@ -63,7 +63,9 @@ public sealed class MaintenanceService(IVilcoDbContext database, RetentionOption
     {
         var projectIds = await database.Projects.IgnoreQueryFilters()
             .Where(project => project.DeletedAtUtc != null
-                && (project.PurgedAtUtc == null || database.DesignAssets.Any(asset => asset.ProjectId == project.Id))
+                && (project.PurgedAtUtc == null
+                    || database.DesignAssets.Any(asset => asset.ProjectId == project.Id)
+                    || database.CodeVersions.Any(version => version.ProjectId == project.Id))
                 && !database.Jobs.Any(job => job.ProjectId == project.Id
                     && job.Type == JobTypes.PurgeProject
                     && (job.Status == JobStatus.Queued || job.Status == JobStatus.Running)))

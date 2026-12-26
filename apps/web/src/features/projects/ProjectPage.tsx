@@ -6,11 +6,12 @@ import { Badge, Button, ErrorNotice, Loading, Notice, PageHeading } from "../../
 import { api } from "../../lib/api";
 import { useOrganizations } from "../../lib/session";
 import { type ActivityEntry, hasRole, type Page, type Project } from "../../lib/types";
+import { CodePanel } from "../code/CodePanel";
 import { AnalysisPanel } from "../analysis/AnalysisPanel";
 import { BlueprintPanel } from "../blueprints/BlueprintPanel";
 import { GenerationPanel } from "../generation/GenerationPanel";
 import { DesignLibrary } from "../design-assets/DesignLibrary";
-import { describeAction, formatDate, scopeLabels, statusLabels } from "./labels";
+import { describeAction, describeKind, describeStatus, formatDate } from "./labels";
 import { ProjectForm } from "./ProjectForm";
 
 function Activity({ projectId }: { projectId: string }) {
@@ -97,7 +98,7 @@ export function ProjectPage() {
   const role = organizations.data?.find((organization) => organization.id === current.organizationId)?.role;
   const isArchived = current.status === "Archived";
   const canEdit = !isArchived && hasRole(role, "Member");
-  const status = statusLabels[current.status];
+  const status = describeStatus(current);
 
   return (
     <div className="space-y-8">
@@ -114,7 +115,7 @@ export function ProjectPage() {
         </PageHeading>
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
           <Badge tone={status.tone}>{status.label}</Badge>
-          <span>{scopeLabels[current.generationScope]}</span>
+          <span>{describeKind(current)}</span>
         </div>
         {current.description !== "" && <p className="max-w-2xl text-sm whitespace-pre-line">{current.description}</p>}
       </div>
@@ -134,10 +135,16 @@ export function ProjectPage() {
           </Button>
         </section>
       )}
-      <DesignLibrary projectId={current.id} canEdit={canEdit && current.status !== "Processing"} />
-      <AnalysisPanel project={current} canEdit={canEdit} canConnect={hasRole(role, "Admin")} />
-      <BlueprintPanel project={current} />
-      <GenerationPanel projectId={current.id} />
+      {current.kind === "Code" ? (
+        <CodePanel project={current} canEdit={canEdit} canConnect={hasRole(role, "Admin")} />
+      ) : (
+        <>
+          <DesignLibrary projectId={current.id} canEdit={canEdit && current.status !== "Processing"} />
+          <AnalysisPanel project={current} canEdit={canEdit} canConnect={hasRole(role, "Admin")} />
+          <BlueprintPanel project={current} />
+          <GenerationPanel projectId={current.id} />
+        </>
+      )}
       <Activity projectId={current.id} />
       {hasRole(role, "Admin") && (
         <div className="flex flex-wrap items-start gap-3">

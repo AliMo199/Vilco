@@ -25,9 +25,20 @@ update changed tables, restore the backup as well.
 Set `DataProtection__CertificatePath` and `DataProtection__CertificatePassword` to encrypt the keys that protect
 sessions and links. Without them, the keys are readable files in the volume `keys`.
 
+## AI models
+
+Organizations connect their own AI service, so there is nothing to set up. Leave `VILCO_AI_ALLOW_PRIVATE` at `false`, unless
+everyone who can sign up may also reach your private network. With `true`, people can use models on servers in it.
+
+Keys of AI services are encrypted with the data protection keys. Back up the volume `keys`, or people have to enter their
+keys again after a restore.
+
+The execution service needs to reach `registry.npmjs.org` to check existing npm projects. It keeps the packages in
+`VILCO_PACKAGE_CACHE`, which you can empty at any time.
+
 ## Limits
 
-Settings are environment variables of the API. The defaults are starting points, not measured needs.
+Settings are environment variables of the API. Vilco's owner confirmed the defaults, except the one for code changes.
 
 | Setting | Default | For each |
 |---|---|---|
@@ -35,6 +46,7 @@ Settings are environment variables of the API. The defaults are starting points,
 | `Quotas__MaxStorageBytes` | 5 GB of uploads and downloads | organization |
 | `Quotas__MaxScreensPerMonth` | 2,000 | organization |
 | `Quotas__MaxGenerationsPerMonth` | 200, with repairs | organization |
+| `Quotas__MaxCodeChangesPerMonth` | 500 | organization |
 | `Quotas__MaxRunningGenerations` | 3 | organization |
 | `Quotas__MaxAiCostPerMonthUsd` | 50 | organization |
 | `RateLimits__AuthPerMinute` | 20 sign-in requests | address |
@@ -45,7 +57,7 @@ Settings are environment variables of the API. The defaults are starting points,
 
 | Data | Kept |
 |---|---|
-| Designs, blueprints, generated applications | Until someone deletes them or their project |
+| Designs, blueprints, generated applications, uploaded code | Until someone deletes them or their project |
 | Deleted projects and organizations | Gone from the app at once. Files and rows follow within minutes. An empty row stays. |
 | Deleted accounts | Name, address and password are removed at once. An empty row stays. |
 | Published events | 7 days (`Retention__PublishedEventDays`) |

@@ -9,6 +9,7 @@ import pytest
 from sample_blueprint import HOSTILE, create_blueprint, create_fullstack_blueprint
 
 from vilco_services.execution.sandbox import (
+    CODE,
     FULLSTACK,
     REACT,
     Limits,
@@ -249,3 +250,64 @@ public sealed class ProbeTests
     line = next(item for item in log.splitlines() if "PROBE" in item)
     assert line.count("blocked") == 6
     assert not re.search("WROTE|CONNECTED|root", line)
+
+
+def test_only_existing_projects_may_run_their_own_programs() -> None:
+    generated = " ".join(build_command("name", "image", REACT.limits, 1))
+    existing = " ".join(build_command("name", "image", CODE.limits, 1, CODE.entrypoint))
+    assert "/work:size=512m,nosuid,nodev,noexec," in generated
+    assert "/work:size=3g,nosuid,nodev,exec," in existing
+    for flag in (
+        "--network=none",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--user=10002:10002",
+        "no-new-privileges",
+    ):
+        assert flag in existing
+
+
+@needs_sandbox
+def test_existing_code_runs_without_network_or_install_scripts() -> None:
+    probe = """
+import { existsSync } from "node:fs";
+import { connect } from "node:net";
+import test from "node:test";
+const reach = (host, port) => new Promise((resolve) => {
+  const socket = connect({ host, port, timeout: 2000 });
+  socket.on("connect", () => resolve("CONNECTED"));
+  socket.on("timeout", () => resolve("timeout"));
+  socket.on("error", (error) => resolve(error.code));
+});
+test("probe", async () => {
+  console.log("PROBE" + JSON.stringify([
+    process.getuid(), existsSync("installed"), existsSync("/var/run/docker.sock"),
+    await reach("1.1.1.1", 443), await reach("169.254.169.254", 80), await reach("registry.npmjs.org", 443),
+  ]) + "END");
+});
+"""
+    package = {
+        "name": "probe",
+        "type": "module",
+        "scripts": {"preinstall": "touch installed", "postinstall": "touch installed", "test": "node --test"},
+    }
+    request = {
+        "files": [
+            {"path": "package.json", "content": json.dumps(package)},
+            {
+                "path": "package-lock.json",
+                "content": json.dumps(
+                    {"name": "probe", "lockfileVersion": 3, "packages": {"": {"name": "probe"}}}
+                ),
+            },
+            {"path": "probe.test.js", "content": probe},
+        ],
+        "directories": [""],
+        "packages": [],
+    }
+    checks = {check["name"]: check for check in run_project(request, profile=CODE, attachments=[])["checks"]}
+    assert (checks["install"]["status"], checks["test"]["status"]) == ("passed", "passed")
+    log = checks["test"]["log"]
+    user, ran_script, has_docker, *network = json.loads(log[log.index("PROBE") + 5 : log.index("END")])
+    assert (user, ran_script, has_docker) == (10002, False, False)
+    assert "CONNECTED" not in network

@@ -1,7 +1,8 @@
 # Vilco
 
 Vilco turns screenshots and design files into a reviewed application blueprint, then into tested source code.
-Today it goes from uploaded screens to a tested application as a ZIP: React, ASP.NET Core and SQL Server. See
+Today it goes from uploaded screens to a tested application as a ZIP: React, ASP.NET Core and SQL Server. It can also
+change existing code that you upload, with your review of every line. See
 [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for what works and what does not yet.
 
 ## Layout
@@ -62,7 +63,7 @@ Vilco works without one. To connect one, open **Members** of your organization, 
 - Anthropic, OpenAI, or any other service with OpenAI's interface, with your own API key
 
 For Ollama, start it with a larger context, because screens need more than its default:
-`OLLAMA_CONTEXT_LENGTH=16384`. Keys are stored encrypted. An analysis stops starting new screens once it has cost about $2
+`OLLAMA_CONTEXT_LENGTH=16384`. To change code, use a model that is made for code. Keys are stored encrypted. An analysis stops starting new screens once it has cost about $2
 (`Analysis:MaxCostPerRunUsd`).
 
 ## Test it

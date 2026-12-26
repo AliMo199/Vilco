@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Vilco.Application.Common;
+using Vilco.Domain.Codebases;
 using Vilco.Domain.Generation;
 using Vilco.Domain.Operations;
 using Vilco.Domain.Organizations;
@@ -16,6 +17,8 @@ public sealed record QuotaLimits
     public int MaxScreensPerMonth { get; init; } = 2000;
 
     public int MaxGenerationsPerMonth { get; init; } = 200;
+
+    public int MaxCodeChangesPerMonth { get; init; } = 500;
 
     public int MaxRunningGenerations { get; init; } = 3;
 
@@ -56,6 +59,7 @@ public sealed class UsageService(
                 new("storage_bytes", await ReadStorageAsync(organizationId, cancellationToken), limits.MaxStorageBytes),
                 new("analyzed_screens", month.Quantity(UsageOperations.Analysis), limits.MaxScreensPerMonth),
                 new("generations", month.Quantity(UsageOperations.Generation), limits.MaxGenerationsPerMonth),
+                new("code_changes", month.Quantity(UsageOperations.CodeChange), limits.MaxCodeChangesPerMonth),
                 new("build_minutes", Math.Round(month.Quantity(UsageOperations.Build) / 60m, 2), null),
                 new("ai_cost_usd", Math.Round(month.CostUsd, 2), limits.MaxAiCostPerMonthUsd),
             ]);
@@ -143,6 +147,22 @@ public sealed class UsageService(
             1);
     }
 
+    public async Task ReserveCodeChangeAsync(
+        Guid organizationId,
+        CodeChange change,
+        CancellationToken cancellationToken)
+    {
+        await LockAsync(organizationId, cancellationToken);
+        var month = await ReadMonthAsync(organizationId, cancellationToken);
+        if (month.Quantity(UsageOperations.CodeChange) >= limits.MaxCodeChangesPerMonth)
+        {
+            throw MonthlyLimit("code_changes", $"{limits.MaxCodeChangesPerMonth} code changes");
+        }
+
+        EnsureAiBudget(month);
+        Record(organizationId, change.ProjectId, change.Id, change.RequestedByUserId, UsageOperations.CodeChange, 1);
+    }
+
     public async Task EnsureAiBudgetAsync(Guid organizationId, CancellationToken cancellationToken) =>
         EnsureAiBudget(await ReadMonthAsync(organizationId, cancellationToken));
 
@@ -194,7 +214,10 @@ public sealed class UsageService(
         var archives = await database.Generations
             .Where(generation => projects.Contains(generation.ProjectId))
             .SumAsync(generation => generation.ArchiveSizeBytes, cancellationToken);
-        return designs + archives;
+        var code = await database.CodeVersions
+            .Where(version => projects.Contains(version.ProjectId))
+            .SumAsync(version => version.ArchiveSizeBytes, cancellationToken);
+        return designs + archives + code;
     }
 
     private async Task<MonthlyUsage> ReadMonthAsync(Guid organizationId, CancellationToken cancellationToken)

@@ -101,6 +101,7 @@ api.MapAnalysis();
 api.MapRequirements();
 api.MapBlueprints();
 api.MapGeneration();
+api.MapCode();
 
 // "migrate" is a deployment step of its own, so that the running API needs no rights to change tables.
 var isMigration = args.Contains("migrate");

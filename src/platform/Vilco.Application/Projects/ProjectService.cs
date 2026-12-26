@@ -12,6 +12,7 @@ public sealed record ProjectDto(
     string Name,
     string Description,
     ProjectStatus Status,
+    ProjectKind Kind,
     GenerationScope GenerationScope,
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc,
@@ -22,7 +23,8 @@ public sealed record CreateProjectRequest(
     Guid OrganizationId,
     string? Name,
     string? Description,
-    GenerationScope GenerationScope = GenerationScope.Fullstack);
+    GenerationScope GenerationScope = GenerationScope.Fullstack,
+    ProjectKind Kind = ProjectKind.Design);
 
 public sealed record UpdateProjectRequest(
     string? Name,
@@ -90,7 +92,8 @@ public sealed class ProjectService(
             Validate.RequiredText(input.Name, "name", Project.NameMaxLength),
             Validate.OptionalText(input.Description, "description", Project.DescriptionMaxLength),
             Validate.DefinedEnum(input.GenerationScope, "generationScope"),
-            NowUtc);
+            NowUtc,
+            Validate.DefinedEnum(input.Kind, "kind"));
         await usage.ReserveProjectAsync(input.OrganizationId, cancellationToken);
         database.Projects.Add(project);
         activity.Audit("project.created", "project", project.Id, project.OrganizationId, project.Id);
@@ -161,6 +164,7 @@ public sealed class ProjectService(
         project.Name,
         project.Description,
         project.Status,
+        project.Kind,
         project.GenerationScope,
         project.CreatedAtUtc,
         project.UpdatedAtUtc,
