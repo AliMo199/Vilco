@@ -39,7 +39,8 @@ public static class ProjectStatusTransitions
         [ProjectStatus.Testing] =
             [ProjectStatus.ExportReady, ProjectStatus.Repairing, ProjectStatus.Failed, ProjectStatus.Cancelled],
         [ProjectStatus.Repairing] = [ProjectStatus.Building, ProjectStatus.Failed, ProjectStatus.Cancelled],
-        [ProjectStatus.ExportReady] = [ProjectStatus.BlueprintReview, ProjectStatus.Generating],
+        [ProjectStatus.ExportReady] =
+            [ProjectStatus.BlueprintReview, ProjectStatus.Generating, ProjectStatus.Processing],
         [ProjectStatus.Failed] =
             [ProjectStatus.Processing, ProjectStatus.BlueprintReview, ProjectStatus.Generating],
         [ProjectStatus.Cancelled] =

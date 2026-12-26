@@ -28,6 +28,7 @@ public sealed class BlueprintAssembler
     private readonly Dictionary<string, RequirementQuestion> _questions;
     private readonly Dictionary<Guid, ProjectRequirement> _requirementsByQuestion;
     private readonly Dictionary<string, EntityBuilder> _entities = new(StringComparer.Ordinal);
+    private readonly Dictionary<Guid, BlueprintBinding> _bindings = [];
     private readonly List<BlueprintUnresolved> _unresolved = [];
     private readonly List<BlueprintProvenance> _provenance = [];
 
@@ -51,8 +52,8 @@ public sealed class BlueprintAssembler
     private BlueprintDocument Build()
     {
         var routes = BuildRoutes();
-        var components = BuildComponents();
         CollectEntities();
+        var components = BuildComponents();
         var interactions = BuildInteractions();
         foreach (var question in _input.Questions.Where(question => question.Status != QuestionStatus.Answered))
         {
@@ -152,7 +153,11 @@ public sealed class BlueprintAssembler
                     element.Text,
                     new BoundsData(element.X, element.Y, element.Width, element.Height),
                     BlueprintJson.Name(element.EvidenceStatus),
-                    BlueprintJson.Name(element.ReviewStatus)));
+                    BlueprintJson.Name(element.ReviewStatus),
+                    element.StyleJson is null
+                        ? null
+                        : JsonSerializer.Deserialize<ElementStyle>(element.StyleJson, AnalysisJson.Options),
+                    _bindings.GetValueOrDefault(element.Id)));
                 _provenance.Add(new BlueprintProvenance(
                     $"component:{element.Id}",
                     "component",
@@ -183,7 +188,11 @@ public sealed class BlueprintAssembler
                 var entity = GetEntity(form.AnswerText!, "create");
                 foreach (var element in elements.Where(QuestionPlanner.IsField))
                 {
-                    if (!entity.AddField(element))
+                    if (entity.AddField(element) is { } field)
+                    {
+                        _bindings[element.Id] = new BlueprintBinding(entity.Id, field);
+                    }
+                    else
                     {
                         _unresolved.Add(new(
                             "unsupported",
@@ -195,7 +204,11 @@ public sealed class BlueprintAssembler
 
             if (Answered(QuestionPlanner.DataKey(screen)) is { AnswerValue: AnswerValues.Records } list)
             {
-                GetEntity(list.AnswerText!, "list");
+                var entity = GetEntity(list.AnswerText!, "list");
+                foreach (var element in elements.Where(element => element.Type is "list" or "table"))
+                {
+                    _bindings[element.Id] = new BlueprintBinding(entity.Id, null);
+                }
             }
         }
 
@@ -346,13 +359,13 @@ public sealed class BlueprintAssembler
 
         public HashSet<string> Actions { get; } = [];
 
-        /// <summary>Returns false for fields that must not be stored as plain data.</summary>
-        public bool AddField(DesignElement element)
+        /// <summary>Returns the field's name, or null for fields that must not be stored as plain data.</summary>
+        public string? AddField(DesignElement element)
         {
             var type = GuessType(element);
             if (type is null)
             {
-                return false;
+                return null;
             }
 
             var fieldName = Naming.Camel(element.Name, $"field{_fields.Count + 1}");
@@ -362,7 +375,7 @@ public sealed class BlueprintAssembler
             }
 
             _fields.TryAdd(fieldName, new BlueprintField(fieldName, element.Name, type, Required: false));
-            return true;
+            return fieldName;
         }
 
         // An entity without known fields still needs one to be usable. The user reviews it in the draft.

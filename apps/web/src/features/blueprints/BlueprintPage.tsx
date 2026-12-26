@@ -10,6 +10,7 @@ import type {
   BlueprintEdit,
   BlueprintEntity,
   BlueprintVersion,
+  Generation,
 } from "../../lib/types";
 import { typeLabel } from "../analysis/labels";
 import { formatDate } from "../projects/labels";
@@ -397,8 +398,16 @@ function BlueprintEditor({ projectId, detail, canEdit }: { projectId: string; de
       await navigate(`/projects/${projectId}/blueprints/${created.version.id}`);
     },
   });
-  const failure = save.error ?? approve.error ?? revise.error;
-  const isBusy = save.isPending || approve.isPending || revise.isPending;
+  const generate = useMutation({
+    mutationFn: () =>
+      api<Generation>("POST", `/projects/${projectId}/generation-jobs`, { blueprintVersionId: version.id }),
+    onSuccess: async (started) => {
+      await client.invalidateQueries({ queryKey: ["generations", projectId] });
+      await navigate(`/projects/${projectId}/generations/${started.id}`);
+    },
+  });
+  const failure = save.error ?? approve.error ?? revise.error ?? generate.error;
+  const isBusy = save.isPending || approve.isPending || revise.isPending || generate.isPending;
 
   return (
     <div className="space-y-8">
@@ -461,9 +470,19 @@ function BlueprintEditor({ projectId, detail, canEdit }: { projectId: string; de
               </p>
             </>
           ) : (
-            <Button variant="secondary" disabled={isBusy} onClick={() => { revise.mutate(); }}>
-              Create a new draft from this version
-            </Button>
+            <>
+              {version.status === "Approved" && (
+                <Button disabled={isBusy} onClick={() => { generate.mutate(); }}>
+                  {generate.isPending ? "Starting…" : "Generate application"}
+                </Button>
+              )}
+              <Button variant="secondary" disabled={isBusy} onClick={() => { revise.mutate(); }}>
+                Create a new draft from this version
+              </Button>
+              {version.status === "Approved" && document.target.scope === "fullstack" && (
+                <p className="text-sm text-muted">Vilco generates the user interface for now. The backend comes later.</p>
+              )}
+            </>
           )}
         </div>
       )}

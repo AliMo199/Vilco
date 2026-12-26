@@ -6,7 +6,7 @@ const webUrl = "http://localhost:5174";
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const python = `${root}services/.venv/${process.platform === "win32" ? "Scripts/python.exe" : "bin/python"}`;
 const serviceKey = "end-to-end-tests";
-const servicePorts = [5093, 5094] as const;
+const servicePorts = [5093, 5094, 5097, 5098] as const;
 
 export const mailDirectory = `${root}.local/e2e/mail`;
 
@@ -21,7 +21,7 @@ export default defineConfig({
     { name: "mobile", use: { ...devices["Pixel 7"] } },
   ],
   webServer: [
-    ...(["design", "ai"] as const).map((name, index) => ({
+    ...(["design", "ai", "generation", "execution"] as const).map((name, index) => ({
       command: `"${python}" -m uvicorn --factory vilco_services.${name}.app:create --port ${servicePorts[index]}`,
       cwd: `${root}services`,
       url: `http://127.0.0.1:${servicePorts[index]}/health`,
@@ -47,6 +47,8 @@ export default defineConfig({
         Services__Key: serviceKey,
         Services__DesignProcessorUrl: `http://127.0.0.1:${servicePorts[0]}`,
         Services__AiOrchestratorUrl: `http://127.0.0.1:${servicePorts[1]}`,
+        Services__GenerationUrl: `http://127.0.0.1:${servicePorts[2]}`,
+        Services__ExecutionUrl: `http://127.0.0.1:${servicePorts[3]}`,
       },
     },
     {

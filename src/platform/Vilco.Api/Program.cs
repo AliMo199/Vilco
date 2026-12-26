@@ -107,6 +107,7 @@ api.MapDesignAssets();
 api.MapAnalysis();
 api.MapRequirements();
 api.MapBlueprints();
+api.MapGeneration();
 
 if (app.Configuration.GetValue("Database:MigrateOnStartup", false))
 {

@@ -10,6 +10,7 @@ export function startService(name, port, env) {
   if (!existsSync(pythonPath)) {
     throw new Error("The Python environment is missing. Run: node scripts/setup-services.mjs");
   }
+  // name is design, ai, generation or execution.
   const factory = `vilco_services.${name}.app:create`;
   return spawn(pythonPath, ["-m", "uvicorn", "--factory", factory, "--host", "127.0.0.1", "--port", String(port)], {
     cwd: directory,

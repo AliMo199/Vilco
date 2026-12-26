@@ -73,6 +73,9 @@ public sealed class BlueprintTests
             ["action:button:remove"] = (AnswerValues.DeleteRecord, "Customer"),
         });
 
+        Assert.Equal(
+            ["Email>email", "Active>active", "Customer list>"],
+            document.Components.Where(item => item.Binding is not null).Select(item => $"{item.Name}>{item.Binding!.Field}"));
         var entity = Assert.Single(document.DataModel.Entities);
         Assert.Equal(["email:email", "active:boolean"], entity.Fields.Select(field => $"{field.Name}:{field.Type}"));
         Assert.Equal(

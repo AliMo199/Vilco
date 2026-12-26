@@ -257,6 +257,7 @@ public static partial class BlueprintRules
             }
         }
 
+        CheckBindings(document, issues);
         CheckUnique(document.Api.Operations.Select(operation => operation.Id), "operation", issues);
         var endpoints = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var operation in document.Api.Operations)
@@ -280,6 +281,35 @@ public static partial class BlueprintRules
             if (operation is { Access: "anonymous", Action: "create" or "update" or "delete" })
             {
                 issues.Warning("open_write", operation.Id, $"Anyone on the internet can use {operation.Method} {operation.Path}.");
+            }
+        }
+    }
+
+    private static void CheckBindings(BlueprintDocument document, IssueList issues)
+    {
+        var known = document.DataModel.Entities
+            .SelectMany(entity => entity.Fields.Select(field => (entity.Id, (string?)field.Name)).Append((entity.Id, null)))
+            .ToHashSet();
+        var bound = new HashSet<(string, string?)>();
+        foreach (var component in document.Components.Where(component => component.Binding is not null))
+        {
+            var target = (component.Binding!.EntityId, component.Binding.Field);
+            bound.Add(target);
+            if (!known.Contains(target))
+            {
+                issues.Error("broken_reference", component.Id, $"“{component.Name}” is connected to data that does not exist.");
+            }
+        }
+
+        foreach (var entity in document.DataModel.Entities.Where(entity => document.Api.Operations.Any(
+            operation => operation.EntityId == entity.Id && operation.Action == "create")))
+        {
+            foreach (var field in entity.Fields.Where(field => field.Required && !bound.Contains((entity.Id, field.Name))))
+            {
+                issues.Warning(
+                    "required_field_missing",
+                    entity.Id,
+                    $"{entity.Label} requires “{field.Label}”, but no screen asks for it.");
             }
         }
     }

@@ -1,4 +1,6 @@
 using Vilco.Application.Analysis;
+using Vilco.Application.Blueprints;
+using Vilco.Application.Generation;
 
 namespace Vilco.IntegrationTests;
 
@@ -6,8 +8,10 @@ namespace Vilco.IntegrationTests;
 /// Stands in for the Python services. Every screen has a card with a button. The screen name is the
 /// image's width, and a button leads to the screen that is one pixel wider.
 /// </summary>
-public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator
+public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator, IGenerationEngine, IExecutionService
 {
+    private int _buildCalls;
+
     private int _observeCalls;
     private int _aiCalls;
 
@@ -21,6 +25,12 @@ public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator
 
     public bool FailComparison { get; set; }
 
+    public Func<IReadOnlyList<GeneratedFile>, IReadOnlyList<GeneratedFile>>? ChangeFiles { get; set; }
+
+    public Func<BuildResult, BuildResult>? ChangeBuild { get; set; }
+
+    public int BuildCalls => _buildCalls;
+
     public int ObserveCalls => _observeCalls;
 
     public int AiCalls => _aiCalls;
@@ -32,6 +42,9 @@ public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator
         ChangeObservation = null;
         RejectImages = false;
         FailComparison = false;
+        ChangeFiles = null;
+        ChangeBuild = null;
+        _buildCalls = 0;
         _observeCalls = 0;
         _aiCalls = 0;
     }
@@ -104,6 +117,32 @@ public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator
             null,
             false,
             [Execution("succeeded", 0.01m)]));
+    }
+
+    public Task<GeneratedProject> GenerateAsync(BlueprintDocument document, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<GeneratedFile> files =
+        [
+            new("README.md", $"# {document.Application.Name}\n"),
+            new("src/main.tsx", "export {};\n"),
+        ];
+        return Task.FromResult(new GeneratedProject(
+            "fake-adapter",
+            "1.0.0",
+            ChangeFiles?.Invoke(files) ?? files,
+            [.. document.Screens.Select(screen => new GeneratedPage(screen.Id, screen.Name, screen.Route!, 1000, 900))]));
+    }
+
+    public Task<BuildResult> BuildAsync(GeneratedProject project, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref _buildCalls);
+        var result = new BuildResult(
+            [.. new[] { "typecheck", "lint", "test", "build", "pages", "accessibility" }
+                .Select(name => new CheckData(name, "passed", 5, ""))],
+            [.. project.Pages.Select(page => new CaptureData(page.ScreenId, Samples.Png(page.Width)))],
+            null,
+            null);
+        return Task.FromResult(ChangeBuild?.Invoke(result) ?? result);
     }
 
     private static int Width(byte[] png) => (png[16] << 24) | (png[17] << 16) | (png[18] << 8) | png[19];

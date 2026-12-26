@@ -92,6 +92,18 @@ services:
       - "127.0.0.1:${VILCO_AI_PORT:-5092}:8000"
     <<: *hardened
 
+  generation-engine:
+    image: vilco-services
+    depends_on: [design-processor]
+    command: ["uvicorn", "--factory", "vilco_services.generation.app:create", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      VILCO_SERVICE_KEY: ${VILCO_SERVICE_KEY:?run node scripts/init-env.mjs}
+    ports:
+      - "127.0.0.1:${VILCO_GENERATION_PORT:-5095}:8000"
+    <<: *hardened
+
+  # The execution service is not here. It needs Docker, so scripts/dev.mjs runs it on the host.
+
 volumes:
   sqlserver-data:
   rabbitmq-data:

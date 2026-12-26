@@ -9,12 +9,14 @@ using Vilco.Application.Analysis;
 using Vilco.Application.Blueprints;
 using Vilco.Application.Common;
 using Vilco.Application.DesignAssets;
+using Vilco.Application.Generation;
 using Vilco.Application.Jobs;
 using Vilco.Application.Organizations;
 using Vilco.Application.Projects;
 using Vilco.Application.Requirements;
 using Vilco.Infrastructure.Analysis;
 using Vilco.Infrastructure.Background;
+using Vilco.Infrastructure.Generation;
 using Vilco.Infrastructure.Identity;
 using Vilco.Infrastructure.Messaging;
 using Vilco.Infrastructure.Persistence;
@@ -47,6 +49,12 @@ public static class DependencyInjection
         services.AddScoped<ReviewedDesignReader>();
         services.AddScoped<RequirementService>();
         services.AddScoped<BlueprintService>();
+        services.AddScoped<BlueprintReader>();
+        services.AddScoped<ContentService>();
+        services.AddScoped<GenerationService>();
+        services.AddScoped<IJobHandler, WriteFilesHandler>();
+        services.AddScoped<IJobHandler, BuildProjectHandler>();
+        services.AddScoped<IJobHandler, PackageProjectHandler>();
         services.AddScoped<AnalysisArtifacts>();
         services.AddScoped<IJobHandler, AnalyzeScreenHandler>();
         services.AddScoped<IJobHandler, FinalizeAnalysisHandler>();
@@ -166,6 +174,8 @@ public static class DependencyInjection
         var key = Required(configuration, "Services:Key");
         var designProcessorUrl = new Uri(Required(configuration, "Services:DesignProcessorUrl"));
         var aiOrchestratorUrl = new Uri(Required(configuration, "Services:AiOrchestratorUrl"));
+        var generationUrl = new Uri(Required(configuration, "Services:GenerationUrl"));
+        var executionUrl = new Uri(Required(configuration, "Services:ExecutionUrl"));
         services.AddSingleton<IModelExecutionLog, ModelExecutionLog>();
         services.AddHttpClient<IDesignProcessor, DesignProcessorClient>(client =>
         {
@@ -180,6 +190,21 @@ public static class DependencyInjection
         {
             client.BaseAddress = aiOrchestratorUrl;
             client.Timeout = TimeSpan.FromMinutes(8);
+            client.DefaultRequestHeaders.Add(ServiceClient.KeyHeader, key);
+        });
+        services.AddHttpClient<IGenerationEngine, GenerationEngineClient>(client =>
+        {
+            client.BaseAddress = generationUrl;
+            client.Timeout = TimeSpan.FromSeconds(60);
+            client.DefaultRequestHeaders.Add(ServiceClient.KeyHeader, key);
+        });
+
+        // Longer than the sandbox's own limit, plus waiting for a free slot.
+        services.AddHttpClient<IExecutionService, ExecutionServiceClient>(client =>
+        {
+            client.BaseAddress = executionUrl;
+            client.Timeout = TimeSpan.FromMinutes(8);
+            client.MaxResponseContentBufferSize = maxResponseBytes;
             client.DefaultRequestHeaders.Add(ServiceClient.KeyHeader, key);
         });
     }

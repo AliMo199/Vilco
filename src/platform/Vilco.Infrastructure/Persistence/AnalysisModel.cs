@@ -67,6 +67,7 @@ internal static class AnalysisModel
             element.Property(entity => entity.Name).HasMaxLength(DesignElement.NameMaxLength);
             element.Property(entity => entity.Text).HasMaxLength(DesignElement.TextMaxLength);
             element.Property(entity => entity.Confidence).HasMaxLength(10);
+            element.Property(entity => entity.StyleJson).HasMaxLength(500);
             element.Property(entity => entity.RowVersion).IsRowVersion();
             element.Ignore(entity => entity.EvidenceStatus);
             element.HasIndex(entity => new { entity.ScreenId, entity.Key }).IsUnique();

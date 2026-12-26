@@ -14,6 +14,9 @@ public static class JobTypes
     public const string PurgeAsset = "asset.purge";
     public const string AnalyzeScreen = "screen.analyze";
     public const string FinalizeAnalysis = "analysis.finalize";
+    public const string WriteFiles = "generation.write";
+    public const string BuildProject = "generation.build";
+    public const string PackageProject = "generation.package";
 }
 
 /// <summary>A failure that retrying cannot fix.</summary>

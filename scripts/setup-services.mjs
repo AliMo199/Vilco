@@ -18,3 +18,11 @@ if (!existsSync(pythonPath)) {
 }
 run(pythonPath, ["-m", "pip", "install", "--quiet", "--disable-pip-version-check", "uv"]);
 run(pythonPath, ["-m", "uv", "sync", "--frozen"]);
+
+// Generated projects are only ever built inside this image. Everything else works without it.
+const docker = spawnSync("docker", ["info"], { stdio: "ignore" });
+if (docker.status === 0) {
+  run(pythonPath, ["-m", "vilco_services.execution.image"]);
+} else {
+  console.warn("Docker is not running, so the sandbox image was not built. Run this script again before you generate a project.");
+}

@@ -7,6 +7,7 @@ using Vilco.Application.Common;
 using Vilco.Domain.Analysis;
 using Vilco.Domain.Blueprints;
 using Vilco.Domain.DesignAssets;
+using Vilco.Domain.Generation;
 using Vilco.Domain.Jobs;
 using Vilco.Domain.Operations;
 using Vilco.Domain.Organizations;
@@ -51,6 +52,12 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
 
     public DbSet<BlueprintVersion> BlueprintVersions => Set<BlueprintVersion>();
 
+    public DbSet<ProjectGeneration> Generations => Set<ProjectGeneration>();
+
+    public DbSet<GenerationCheck> GenerationChecks => Set<GenerationCheck>();
+
+    public DbSet<GenerationCapture> GenerationCaptures => Set<GenerationCapture>();
+
     public DbSet<PlatformJob> Jobs => Set<PlatformJob>();
 
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
@@ -75,6 +82,9 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
         configurationBuilder.Properties<RequirementType>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<RequirementPriority>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<BlueprintStatus>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<GenerationStatus>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<GenerationStage>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<CheckStatus>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<JobStatus>().HaveConversion<string>().HaveMaxLength(20);
     }
 
@@ -160,6 +170,7 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
 
         AnalysisModel.Configure(builder);
         BlueprintModel.Configure(builder);
+        GenerationModel.Configure(builder);
 
         builder.Entity<PlatformJob>(job =>
         {

@@ -10,20 +10,21 @@ public sealed class ContentLinkService(IDataProtectionProvider protection, TimeP
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
 
     private readonly ITimeLimitedDataProtector _protector =
-        protection.CreateProtector("Vilco.AssetVariant.v1").ToTimeLimitedDataProtector();
+        protection.CreateProtector("Vilco.Content.v1").ToTimeLimitedDataProtector();
 
-    public ContentLink CreateVariantLink(Guid variantId)
+    public ContentLink Create(ContentKind kind, Guid id)
     {
         var expires = clock.GetUtcNow() + Lifetime;
-        var token = _protector.Protect(variantId.ToString("N"), expires);
+        var token = _protector.Protect($"{kind}:{id:N}", expires);
         return new ContentLink($"/api/v1/content/{token}", expires.UtcDateTime);
     }
 
-    public Guid? ReadVariantId(string token)
+    public (ContentKind Kind, Guid Id)? Read(string token)
     {
         try
         {
-            return Guid.TryParseExact(_protector.Unprotect(token), "N", out var variantId) ? variantId : null;
+            var parts = _protector.Unprotect(token).Split(':');
+            return (Enum.Parse<ContentKind>(parts[0]), Guid.ParseExact(parts[1], "N"));
         }
         catch (CryptographicException)
         {

@@ -1,0 +1,191 @@
+"""Starts one container per run and always removes it.
+
+Projects enter through stdin and results leave through stdout, so the host file system is never shared.
+Container isolation is not a complete boundary against hostile code. Set VILCO_SANDBOX_RUNTIME, for example to
+runsc for gVisor, on hosts that run code from people you do not trust.
+"""
+
+import hashlib
+import json
+import logging
+import os
+import subprocess
+import threading
+import time
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+from typing import IO, Any
+
+IMAGE = "vilco-sandbox-react"
+DEADLINE_LABEL = "vilco.sandbox.deadline"
+MAX_OUTPUT_BYTES = 120 * 1024 * 1024
+MAX_ERROR_BYTES = 64 * 1024
+SERVICES = Path(__file__).resolve().parents[3]
+IMAGE_INPUTS = [
+    "sandbox/react/Dockerfile",
+    "sandbox/react/Dockerfile.dockerignore",
+    "sandbox/react/runner/package.json",
+    "sandbox/react/runner/package-lock.json",
+    "sandbox/react/runner/run.mjs",
+    "src/vilco_services/generation/templates/react/package.json",
+    "src/vilco_services/generation/templates/react/package-lock.json",
+]
+
+log = logging.getLogger("vilco.sandbox")
+
+
+class SandboxError(Exception):
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class Limits:
+    seconds: int = 300
+    memory: str = "3g"
+    cpus: str = "2"
+    processes: int = 400
+    work_size: str = "512m"
+
+
+def image_reference() -> str:
+    """The tag depends on the image's inputs, so an outdated image is never used by accident."""
+    digest = hashlib.sha256()
+    for name in IMAGE_INPUTS:
+        digest.update((SERVICES / name).read_bytes().replace(b"\r\n", b"\n"))
+        digest.update(b"\0")
+    return f"{IMAGE}:{digest.hexdigest()[:16]}"
+
+
+def docker(*arguments: str, timeout: int = 30) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # noqa: S603
+        ["docker", *arguments],  # noqa: S607
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+        check=False,
+    )
+
+
+def build_command(name: str, image: str, limits: Limits, deadline: int) -> list[str]:
+    runtime = os.environ.get("VILCO_SANDBOX_RUNTIME", "")
+    return [
+        "docker",
+        "run",
+        "--rm",
+        "--interactive",
+        "--pull=never",
+        f"--name={name}",
+        f"--label={DEADLINE_LABEL}={deadline}",
+        "--network=none",
+        "--read-only",
+        f"--tmpfs=/work:size={limits.work_size},nosuid,nodev,uid=10002,gid=10002,mode=0700",
+        "--tmpfs=/tmp:size=512m,nosuid,nodev,mode=1777",
+        "--user=10002:10002",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges:true",
+        "--ipc=private",
+        "--hostname=sandbox",
+        f"--memory={limits.memory}",
+        f"--memory-swap={limits.memory}",
+        f"--cpus={limits.cpus}",
+        f"--pids-limit={limits.processes}",
+        "--ulimit=nofile=8192:8192",
+        "--ulimit=core=0",
+        "--log-driver=none",
+        *([f"--runtime={runtime}"] if runtime else []),
+        image,
+    ]
+
+
+def remove_expired() -> None:
+    """Removes containers whose service crashed. Others may belong to a running service."""
+    listed = docker(
+        "ps",
+        "-a",
+        f"--filter=label={DEADLINE_LABEL}",
+        f'--format={{{{.ID}}}} {{{{.Label "{DEADLINE_LABEL}"}}}}',
+    )
+    for line in listed.stdout.splitlines():
+        container, _, deadline = line.partition(" ")
+        if deadline.isdigit() and int(deadline) < time.time():
+            docker("rm", "-f", container)
+            log.warning("Removed abandoned sandbox %s", container)
+
+
+class Reader(threading.Thread):
+    """Collects a stream up to a limit, then keeps draining it so the process does not block."""
+
+    def __init__(self, stream: IO[bytes], limit: int) -> None:
+        super().__init__(daemon=True)
+        self._stream = stream
+        self._limit = limit
+        self.content = bytearray()
+        self.overflowed = False
+        self.start()
+
+    def run(self) -> None:
+        while chunk := self._stream.read1(65536):  # type: ignore[attr-defined]
+            if len(self.content) + len(chunk) > self._limit:
+                self.overflowed = True
+            else:
+                self.content.extend(chunk)
+
+
+def run_project(request: dict[str, Any], limits: Limits | None = None) -> dict[str, Any]:
+    limits = limits or Limits()
+    image = image_reference()
+    try:
+        if docker("image", "inspect", image).returncode != 0:
+            raise SandboxError("sandbox_missing", "The sandbox image is not built.")
+        remove_expired()
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise SandboxError("sandbox_unavailable", "Docker is not available.") from error
+
+    name = f"vilco-sandbox-{uuid.uuid4().hex}"
+    started = time.monotonic()
+    command = build_command(name, image, limits, int(time.time()) + limits.seconds + 60)
+    process = subprocess.Popen(  # noqa: S603
+        command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+    )
+    assert process.stdin and process.stdout and process.stderr  # noqa: S101 - narrows the types
+    output = Reader(process.stdout, MAX_OUTPUT_BYTES)
+    errors = Reader(process.stderr, MAX_ERROR_BYTES)
+    timed_out = False
+    try:
+        try:
+            process.stdin.write(json.dumps(request).encode())
+            process.stdin.close()
+        except OSError:
+            log.warning("Sandbox %s stopped before reading its input", name)
+        process.wait(timeout=limits.seconds)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+    finally:
+        # Harmless after a normal exit. Otherwise nothing may keep running.
+        docker("rm", "-f", name)
+        process.wait(timeout=30)
+        output.join(timeout=30)
+        errors.join(timeout=30)
+
+    seconds = time.monotonic() - started
+    log.info("Sandbox %s ended with code %s after %.1f s", name, process.returncode, seconds)
+    if timed_out:
+        raise SandboxError("sandbox_timeout", f"The build was stopped after {limits.seconds} seconds.")
+    if output.overflowed:
+        raise SandboxError("sandbox_output", "The build produced too much output.")
+    if process.returncode != 0:
+        detail = errors.content.decode("utf-8", "replace").strip()[-500:]
+        log.warning("Sandbox %s failed: %s", name, detail)
+        raise SandboxError("sandbox_crashed", "The build stopped unexpectedly or reached a resource limit.")
+    try:
+        result = json.loads(output.content)
+    except ValueError as error:
+        raise SandboxError("sandbox_output", "The build result was not readable.") from error
+    if not isinstance(result, dict):
+        raise SandboxError("sandbox_output", "The build result was not readable.")
+    return result

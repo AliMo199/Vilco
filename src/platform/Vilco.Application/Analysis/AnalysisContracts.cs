@@ -50,6 +50,14 @@ public sealed record ScreenAnalysis(
     IReadOnlyList<ElementData> Elements,
     IReadOnlyList<string> Warnings);
 
+/// <summary>Measured in screenshot pixels.</summary>
+public sealed record ElementStyle(
+    string? Fill,
+    string? Border,
+    int? RadiusPixels,
+    string? TextColor,
+    int? TextHeightPixels);
+
 public sealed record NormalizedImage(int Width, int Height, byte[] NormalizedPng, byte[] ThumbnailWebp);
 
 public sealed record Observation(ScreenObservations Observations, ScreenAnalysis LocalAnalysis);

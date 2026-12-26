@@ -284,6 +284,31 @@ export interface BlueprintChange {
   fields: string[];
 }
 
+export interface Generation {
+  id: string;
+  projectId: string;
+  blueprintVersionNumber: number;
+  status: "Running" | "Succeeded" | "Failed" | "Cancelled";
+  stage: "WritingFiles" | "Building" | "Packaging" | "Finished";
+  fileCount: number;
+  archiveSizeBytes: number;
+  archiveSha256: string | null;
+  failureSummary: string | null;
+  createdAtUtc: string;
+  completedAtUtc: string | null;
+}
+
+export interface GenerationDetail {
+  generation: Generation;
+  report: {
+    adapter: string;
+    environment: string;
+    checks: { name: string; status: string; durationMs: number; detail: string }[];
+    knownLimitations: string[];
+  };
+  captures: { id: string; screenName: string; assetId: string | null; width: number; height: number }[];
+}
+
 export interface Page<T> {
   items: T[];
   pageNumber: number;

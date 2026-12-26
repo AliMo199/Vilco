@@ -65,7 +65,12 @@ public sealed record BlueprintComponent(
     string? Text,
     BoundsData Bounds,
     string EvidenceStatus,
-    string ReviewStatus);
+    string ReviewStatus,
+    ElementStyle? Style = null,
+    BlueprintBinding? Binding = null);
+
+/// <summary>Connects a field to the record field it fills, or a list to the records it shows.</summary>
+public sealed record BlueprintBinding(string EntityId, string? Field);
 
 public sealed record BlueprintRoute(string Path, string ScreenId);
 

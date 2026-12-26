@@ -122,7 +122,7 @@ public sealed class AnalyzeScreenHandler(
             await artifacts.GetOrCreateAsync(analysisKey, () => Task.FromResult(analysis), cancellationToken);
         }
 
-        SaveElements(screen, analysis);
+        SaveElements(screen, analysis, observation.Observations);
         artifacts.Register(run.Id, screen.Id, "observations", observationKey, observation);
         artifacts.Register(run.Id, screen.Id, "screen-analysis", analysisKey, analysis);
     }
@@ -154,6 +154,26 @@ public sealed class AnalyzeScreenHandler(
         {
             throw new PermanentJobException("invalid_analysis", "The analysis result was not valid.");
         }
+    }
+
+    private static string? DescribeStyle(RegionObservation? region, TextObservation? text)
+    {
+        if (region is null && text is null)
+        {
+            return null;
+        }
+
+        return JsonSerializer.Serialize(
+            new ElementStyle(
+                Color(region?.Fill),
+                Color(region?.Border),
+                region?.RadiusPixels,
+                Color(text?.Color),
+                text?.HeightPixels),
+            AnalysisJson.Options);
+
+        static string? Color(string? value) =>
+            value is not null && AnalysisRules.IsValidTokenValue("color", value) ? value : null;
     }
 
     private static string DescribeFailure(string? code) => code switch
@@ -246,8 +266,10 @@ public sealed class AnalyzeScreenHandler(
         return buffer.ToArray();
     }
 
-    private void SaveElements(DesignScreen screen, ScreenAnalysis analysis)
+    private void SaveElements(DesignScreen screen, ScreenAnalysis analysis, ScreenObservations observations)
     {
+        var regions = observations.Regions.ToDictionary(region => region.Id, StringComparer.Ordinal);
+        var texts = observations.Texts.ToDictionary(text => text.Id, StringComparer.Ordinal);
         var ids = analysis.Elements.ToDictionary(element => element.Key, _ => Guid.CreateVersion7(), StringComparer.Ordinal);
         for (var position = 0; position < analysis.Elements.Count; position++)
         {
@@ -263,7 +285,10 @@ public sealed class AnalyzeScreenHandler(
                 element.Text,
                 AnalysisRules.ToBounds(element.Bounds),
                 element.EvidenceStatus == "observed" ? EvidenceStatus.Observed : EvidenceStatus.Inferred,
-                element.Confidence));
+                element.Confidence,
+                DescribeStyle(
+                    element.EvidenceIds.Select(regions.GetValueOrDefault).FirstOrDefault(region => region is not null),
+                    element.EvidenceIds.Select(texts.GetValueOrDefault).FirstOrDefault(text => text is not null))));
         }
 
         screen.MarkReady(

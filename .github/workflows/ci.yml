@@ -34,6 +34,7 @@ jobs:
       - name: Python service checks
         run: |
           node scripts/setup-services.mjs
+          docker image ls vilco-sandbox-react
           cd services
           .venv/bin/ruff format --check .
           .venv/bin/ruff check .

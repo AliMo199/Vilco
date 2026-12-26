@@ -32,12 +32,29 @@ public sealed record SaveBlueprintRequest(BlueprintEdit? Edit, string? RowVersio
 /// <summary>ContentHash proves which content the user looked at.</summary>
 public sealed record ApproveBlueprintRequest(string? ContentHash);
 
+/// <summary>Reads stored Blueprints and refuses content that no longer matches its hash.</summary>
+public sealed class BlueprintReader(IObjectStorage storage)
+{
+    public async Task<BlueprintDocument> ReadAsync(BlueprintVersion version, CancellationToken cancellationToken)
+    {
+        await using var stored = await storage.OpenReadAsync(version.StorageKey, cancellationToken)
+            ?? throw new InvalidOperationException($"The content of Blueprint version {version.Id} is missing.");
+        var content = new MemoryStream();
+        await stored.CopyToAsync(content, cancellationToken);
+        var hash = Convert.ToHexStringLower(SHA256.HashData(content.ToArray()));
+        return hash == version.ContentHash
+            ? JsonSerializer.Deserialize<BlueprintDocument>(content.ToArray(), BlueprintJson.Options)!
+            : throw new InvalidOperationException($"The content of Blueprint version {version.Id} was altered.");
+    }
+}
+
 public sealed class BlueprintService(
     IVilcoDbContext database,
     AccessControl access,
     ActivityRecorder activity,
     IRequestContext request,
     IObjectStorage storage,
+    BlueprintReader reader,
     ReviewedDesignReader designs,
     RequirementService requirements,
     IUserDirectory users,
@@ -194,6 +211,10 @@ public sealed class BlueprintService(
             Target = BlueprintAssembler.CreateTarget(edit.Scope),
             Routes = edit.Routes,
             Screens = [.. document.Screens.Select(screen => screen with { Route = paths.GetValueOrDefault(screen.Id) })],
+            Components = [.. document.Components.Select(component => component with
+            {
+                Binding = Rebind(component.Binding, document.DataModel, edit.DataModel),
+            })],
             DataModel = edit.DataModel,
             Api = edit.Api,
         };
@@ -212,6 +233,21 @@ public sealed class BlueprintService(
                     .Where(entry => !recorded.Contains(entry.Id)),
             ],
         };
+    }
+
+    /// <summary>Follows a renamed field by its label. Fields that were removed lose their connection.</summary>
+    private static BlueprintBinding? Rebind(BlueprintBinding? binding, BlueprintDataModel before, BlueprintDataModel after)
+    {
+        var entity = after.Entities.FirstOrDefault(candidate => candidate.Id == binding?.EntityId);
+        if (binding?.Field is null || entity is null || entity.Fields.Any(field => field.Name == binding.Field))
+        {
+            return entity is null ? null : binding;
+        }
+
+        var label = before.Entities.FirstOrDefault(candidate => candidate.Id == entity.Id)?
+            .Fields.FirstOrDefault(field => field.Name == binding.Field)?.Label;
+        var renamed = entity.Fields.FirstOrDefault(field => field.Label == label);
+        return renamed is null ? null : binding with { Field = renamed.Name };
     }
 
     private async Task<BlueprintDetailDto> CreateDraftAsync(
@@ -287,20 +323,8 @@ public sealed class BlueprintService(
         }
     }
 
-    private async Task<BlueprintDocument> ReadAsync(BlueprintVersion version, CancellationToken cancellationToken)
-    {
-        await using var stored = await storage.OpenReadAsync(version.StorageKey, cancellationToken)
-            ?? throw new InvalidOperationException($"The content of Blueprint version {version.Id} is missing.");
-        var content = new MemoryStream();
-        await stored.CopyToAsync(content, cancellationToken);
-        var hash = Convert.ToHexStringLower(SHA256.HashData(content.ToArray()));
-        if (hash != version.ContentHash)
-        {
-            throw new InvalidOperationException($"The content of Blueprint version {version.Id} was altered.");
-        }
-
-        return JsonSerializer.Deserialize<BlueprintDocument>(content.ToArray(), BlueprintJson.Options)!;
-    }
+    private Task<BlueprintDocument> ReadAsync(BlueprintVersion version, CancellationToken cancellationToken) =>
+        reader.ReadAsync(version, cancellationToken);
 
     private IQueryable<BlueprintVersion> Versions(Guid projectId) =>
         database.BlueprintVersions.Where(version => database.Blueprints.Any(

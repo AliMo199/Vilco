@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { expectAccessible, expectNoSidewaysScroll, register } from "./helpers";
 
 test("screens become an approved blueprint", async ({ page }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   // Vilco's own sign-in pages serve as realistic input.
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
@@ -110,7 +110,27 @@ test("screens become an approved blueprint", async ({ page }, testInfo) => {
   await expect(page.getByLabel("Application name")).toBeDisabled();
   await expectAccessible(page);
 
+  // The application is generated, built in the sandbox and downloaded.
+  const blueprintUrl = page.url();
+  await page.getByRole("button", { name: "Generate application" }).click();
+  await expect(page.getByRole("heading", { name: "Generated application" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your project is ready" })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole("listitem").filter({ hasText: "Production build" }).getByText("Passed")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Backend" }).getByText("Not run")).toBeVisible();
+  await expect(page.getByRole("img", { name: /^The generated page/ })).toHaveCount(2);
+  await expectAccessible(page);
+  await expectNoSidewaysScroll(page);
+  await page.getByRole("img", { name: /^The generated page/ }).last().scrollIntoViewIfNeeded();
+  await page.waitForLoadState("networkidle");
+  await page.screenshot({ path: testInfo.outputPath("generation.png"), fullPage: true });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download ZIP" }).click(),
+  ]);
+  await download.saveAs(testInfo.outputPath("project.zip"));
+
   // A new draft shows what changed.
+  await page.goto(blueprintUrl);
   await page.getByRole("button", { name: "Create a new draft from this version" }).click();
   await expect(page.getByRole("heading", { name: "Blueprint version 2" })).toBeVisible();
   await page.getByLabel("Application name").fill("Member desk");

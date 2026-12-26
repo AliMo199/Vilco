@@ -4,7 +4,7 @@ Last updated: 2026-12-26
 
 ## Current milestone
 
-M0 to M3 meet their exit criteria on a developer machine, with the gaps listed below. M4 has not started.
+M0 to M4 meet their exit criteria on a developer machine, with the gaps listed below. M5 has not started.
 
 ## Repository inspection
 
@@ -21,7 +21,7 @@ M0 to M3 meet their exit criteria on a developer machine, with the gaps listed b
 | M1 Platform foundation | Done, with the gaps below | A signed-in user uploads designs securely; tests listed below |
 | M2 Visual intelligence | Done, except Figma and live provider checks | Screenshots are analyzed, reviewed and corrected in the browser tests. Neither AI provider has been called for real. |
 | M3 Requirements and Blueprint | Done | Browser tests go from screenshots to an approved, locked Blueprint. Direct SQL changes to approved versions are refused. |
-| M4 Frontend generation | Not started | |
+| M4 Frontend generation | Done | Browser tests go from screenshots to a downloaded ZIP. The ZIP also installs, tests and builds in a clean container without Vilco. |
 | M5 Backend/fullstack generation | Not started | |
 | M6 QA and repair | Not started | |
 | M7 Production hardening | Not started | |
@@ -38,6 +38,9 @@ M0 to M3 meet their exit criteria on a developer machine, with the gaps listed b
 - Review: correct, accept, reject or add elements; review tokens and navigation; every item shows its evidence
 - Guided questions, requirements with history, and answers that survive a new analysis
 - Blueprints: built from confirmed facts, editable drafts, schema and semantic checks, comparison, immutable approval
+- React projects generated from approved Blueprints, with tokens, routes, forms, lists and tests
+- Sealed builds: types, lint, tests, production build, page errors, accessibility, and a picture of every page
+- Quality report with everything that was not checked, and a verified ZIP download
 - Leased background jobs with retry, crash recovery, dependencies and cancellation
 - Transactional outbox, published to RabbitMQ
 - Health checks, correlation IDs, Problem Details, OpenAPI (Development only)
@@ -51,8 +54,8 @@ Run on 2026-12-26 on Windows 11 with .NET SDK 11.0.101, Node.js 26.15.1 and Pyth
 | `dotnet build Vilco.slnx` | 0 warnings, 0 errors (warnings are errors) |
 | `dotnet format Vilco.slnx --verify-no-changes` | No changes |
 | `dotnet ef migrations has-pending-model-changes` | None |
-| `node scripts/test-services.mjs` | 138 passed, 0 skipped (77 unit, 61 integration) on the Docker services |
-| `ruff check`, `mypy` (strict), `pytest` in `services` | Clean, clean, 35 passed (16 for image decoding, OCR and rules, 19 for the AI adapters) |
+| `node scripts/test-services.mjs` | 167 passed, 0 skipped (94 unit, 73 integration) on the Docker services |
+| `ruff check`, `mypy` (strict), `pytest` in `services` | Clean, clean, 66 passed (16 for images and OCR, 19 for the AI adapters, 22 for generation, 9 for the sandbox) |
 | `npm audit`, `npm run lint`, `npm run build` | 0 vulnerabilities, clean, built |
 | `npm test` | 11 passed |
 | `npm run e2e` | 8 passed (4 flows on desktop and mobile Chromium, with axe WCAG A/AA scans) |
@@ -69,6 +72,7 @@ Blocking a production deployment:
 - There is no malware scanner. Images are re-encoded before use, but the original upload is kept in storage.
 - The design processor's outbound network access is not blocked in `compose.yaml`. Production must block it.
 - Data protection keys need `DataProtection:KeysDirectory` on shared, protected storage. They are not encrypted at rest.
+- The sandbox shares the host's kernel. Unknown users need a stronger runtime on a separate host first ([0008](adr/0008-generation-and-sandbox.md)).
 - The API does not process forwarded headers. Behind a proxy, all users would share one sign-in rate limit.
 
 Smaller gaps:
@@ -82,6 +86,12 @@ Smaller gaps:
 - Spacing and shadow tokens are not extracted, and typography has sizes but no font names or weights.
 - Corrections are not carried over to a new analysis.
 - Figma import is not built.
+- Generated projects have no backend, sign-in, search or record editing. Pictures, charts and icons are placeholders.
+- Generated layouts adapt to the window, but only one screen size was in the design. Phone layouts are a guess.
+- Generated pages are not compared with the design automatically (M6). Users see both side by side.
+- Generated packages are not scanned for known vulnerabilities, because the sandbox has no network.
+- Cancelling does not stop a build that is already in the sandbox. Its result is discarded, within five minutes.
+- Blueprints approved before M4 have no measured colors or field connections, so rebuild them first.
 - Questions come from fixed rules. They do not cover updating records, relationships between records, or roles inside
   the generated application.
 - Navigation and other control actions cannot be edited in a Blueprint draft. Change the answers and rebuild.
@@ -105,8 +115,7 @@ See [adr](adr). Two differ from the pack:
 
 ## Next actions
 
-1. M4: React generator that turns an approved Blueprint into files, with a manifest and deterministic templates.
-2. M4: execution service that installs, builds and tests generated code in a throwaway container without network access
-   or secrets. This is a release blocker, so it comes before any preview.
-3. M4: capture screenshots of the built application, and export a verified ZIP.
+1. M5: ASP.NET Core adapter for the records and operations in a Blueprint, with migrations, tests and OpenAPI.
+2. M5: a sandbox image for .NET with SQL Server, and tests against a real, empty database.
+3. M5: connect the generated React client to the generated API, and generate accounts and access rules.
 4. With an AI key: run external analysis on real screens and check quality and cost.

@@ -249,6 +249,9 @@ public sealed class DesignElement
 
     public string? Confidence { get; private set; }
 
+    /// <summary>Measured colors and sizes, when the element rests on a measurement.</summary>
+    public string? StyleJson { get; private set; }
+
     public bool IsEdited { get; private set; }
 
     public ReviewStatus ReviewStatus { get; private set; }
@@ -271,7 +274,8 @@ public sealed class DesignElement
         string? text,
         ElementBounds bounds,
         EvidenceStatus evidence,
-        string confidence)
+        string confidence,
+        string? styleJson = null)
     {
         var element = new DesignElement
         {
@@ -282,6 +286,7 @@ public sealed class DesignElement
             Position = position,
             OriginEvidence = evidence,
             Confidence = confidence,
+            StyleJson = styleJson,
         };
         element.SetContent(type, name, text, bounds);
         return element;

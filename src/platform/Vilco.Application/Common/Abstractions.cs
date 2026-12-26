@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Vilco.Domain.Analysis;
 using Vilco.Domain.Blueprints;
 using Vilco.Domain.DesignAssets;
+using Vilco.Domain.Generation;
 using Vilco.Domain.Jobs;
 using Vilco.Domain.Operations;
 using Vilco.Domain.Organizations;
@@ -43,6 +44,12 @@ public interface IVilcoDbContext
     DbSet<ProjectBlueprint> Blueprints { get; }
 
     DbSet<BlueprintVersion> BlueprintVersions { get; }
+
+    DbSet<ProjectGeneration> Generations { get; }
+
+    DbSet<GenerationCheck> GenerationChecks { get; }
+
+    DbSet<GenerationCapture> GenerationCaptures { get; }
 
     DbSet<PlatformJob> Jobs { get; }
 
@@ -88,12 +95,19 @@ public interface IObjectStorage
 
 public sealed record ContentLink(string Url, DateTime ExpiresAtUtc);
 
+public enum ContentKind
+{
+    Variant,
+    Capture,
+    Archive,
+}
+
 public interface IContentLinkService
 {
-    ContentLink CreateVariantLink(Guid variantId);
+    ContentLink Create(ContentKind kind, Guid id);
 
     /// <summary>Returns null for tampered or expired tokens.</summary>
-    Guid? ReadVariantId(string token);
+    (ContentKind Kind, Guid Id)? Read(string token);
 }
 
 public interface IEventPublisher

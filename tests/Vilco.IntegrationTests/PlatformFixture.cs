@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Vilco.Application.Analysis;
+using Vilco.Application.Generation;
 using Vilco.Infrastructure.Background;
 using Vilco.Infrastructure.Persistence;
 
@@ -136,6 +137,8 @@ public sealed class PlatformFixture : WebApplicationFactory<Program>, IAsyncLife
         builder.UseSetting("Services:Key", "tests");
         builder.UseSetting("Services:DesignProcessorUrl", "http://unused.invalid");
         builder.UseSetting("Services:AiOrchestratorUrl", "http://unused.invalid");
+        builder.UseSetting("Services:GenerationUrl", "http://unused.invalid");
+        builder.UseSetting("Services:ExecutionUrl", "http://unused.invalid");
         builder.UseSetting("Workers:Enabled", "false");
         builder.UseSetting("Logging:LogLevel:Default", "None");
         builder.UseSetting("Logging:LogLevel:Microsoft.AspNetCore", "None");
@@ -146,6 +149,8 @@ public sealed class PlatformFixture : WebApplicationFactory<Program>, IAsyncLife
         {
             services.AddSingleton<IDesignProcessor>(Analysis);
             services.AddSingleton<IAiOrchestrator>(Analysis);
+            services.AddSingleton<IGenerationEngine>(Analysis);
+            services.AddSingleton<IExecutionService>(Analysis);
         });
     }
 }

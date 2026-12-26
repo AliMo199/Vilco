@@ -202,14 +202,14 @@ public static class WorkspaceEndpoints
     private static async Task<FileStreamHttpResult> OpenContentAsync(
         string token,
         HttpResponse response,
-        DesignAssetService service,
+        ContentService service,
         CancellationToken cancellationToken)
     {
-        var asset = await service.OpenLinkAsync(token, cancellationToken);
-        var disposition = new ContentDispositionHeaderValue("inline");
-        disposition.SetHttpFileName(asset.FileName);
+        var linked = await service.OpenAsync(token, cancellationToken);
+        var disposition = new ContentDispositionHeaderValue(linked.IsDownload ? "attachment" : "inline");
+        disposition.SetHttpFileName(linked.FileName);
         response.Headers.ContentDisposition = disposition.ToString();
         response.Headers.CacheControl = "private, max-age=300";
-        return TypedResults.Stream(asset.Content, asset.MediaType);
+        return TypedResults.Stream(linked.Content, linked.MediaType);
     }
 }

@@ -9,11 +9,16 @@ import { startService } from "./python-services.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const settings = existsSync(new URL("../.env", import.meta.url)) ? loadEnv() : {};
+if (process.argv.includes("--services") && !settings.VILCO_SERVICE_KEY) {
+  throw new Error("Run node scripts/init-env.mjs first.");
+}
 const children = [];
 let apiEnv;
 
 if (process.argv.includes("--services")) {
   apiEnv = { ...process.env, ...settings };
+  // Runs outside Docker on purpose: it starts containers, and the Docker socket must never be mounted into one.
+  children.push(startService("execution", 5096, { ...process.env, VILCO_SERVICE_KEY: settings.VILCO_SERVICE_KEY }));
 } else {
   const key = randomBytes(24).toString("hex");
   const aiSettings = Object.fromEntries(Object.entries(settings).filter(([name]) => name.startsWith("VILCO_AI_")));
@@ -21,6 +26,8 @@ if (process.argv.includes("--services")) {
   children.push(
     startService("design", 5091, { ...process.env, VILCO_SERVICE_KEY: key }),
     startService("ai", 5092, { ...process.env, ...aiSettings, VILCO_SERVICE_KEY: key }),
+    startService("generation", 5095, { ...process.env, VILCO_SERVICE_KEY: key }),
+    startService("execution", 5096, { ...process.env, VILCO_SERVICE_KEY: key }),
   );
 }
 

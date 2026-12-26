@@ -7,6 +7,7 @@ import { useOrganizations } from "../../lib/session";
 import { type ActivityEntry, hasRole, type Page, type Project } from "../../lib/types";
 import { AnalysisPanel } from "../analysis/AnalysisPanel";
 import { BlueprintPanel } from "../blueprints/BlueprintPanel";
+import { GenerationPanel } from "../generation/GenerationPanel";
 import { DesignLibrary } from "../design-assets/DesignLibrary";
 import { describeAction, formatDate, scopeLabels, statusLabels } from "./labels";
 import { ProjectForm } from "./ProjectForm";
@@ -133,6 +134,7 @@ export function ProjectPage() {
       <DesignLibrary projectId={current.id} canEdit={canEdit && current.status !== "Processing"} />
       <AnalysisPanel project={current} canEdit={canEdit} canAllow={hasRole(role, "Admin")} />
       <BlueprintPanel project={current} />
+      <GenerationPanel projectId={current.id} />
       <Activity projectId={current.id} />
       {!isArchived && hasRole(role, "Admin") && <ArchiveButton project={current} />}
     </div>
