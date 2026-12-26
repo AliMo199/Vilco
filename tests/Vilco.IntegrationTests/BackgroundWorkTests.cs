@@ -110,25 +110,18 @@ public sealed class BackgroundWorkTests(PlatformFixture platform)
     [Fact]
     public async Task Events_are_published_once_and_retried_after_a_broker_failure()
     {
+        // Events of other tests go first. Otherwise a long backlog outlasts the first retry delay of two seconds.
+        await DispatchAllAsync(new RecordingPublisher(fail: false));
         var (user, projectId) = await CreateProjectAsync();
         await user.UploadAsync(projectId, Samples.Png());
-
-        var failing = new RecordingPublisher(fail: true);
-        while (await CreateDispatcher(failing).DispatchBatchAsync(Token) > 0)
-        {
-        }
+        await DispatchAllAsync(new RecordingPublisher(fail: true));
 
         await platform.WithDatabaseAsync(database => database.OutboxMessages
             .Where(message => message.ProjectId == projectId)
             .ExecuteUpdateAsync(update => update.SetProperty(message => message.NextAttemptAtUtc, DateTime.UnixEpoch), Token));
 
         var working = new RecordingPublisher(fail: false);
-        await Task.WhenAll(Enumerable.Range(0, 4).Select(async _ =>
-        {
-            while (await CreateDispatcher(working).DispatchBatchAsync(Token) > 0)
-            {
-            }
-        }));
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => DispatchAllAsync(working)));
 
         var published = Assert.Single(working.Messages, message => message.ProjectId == projectId);
         Assert.Equal("DesignUploadAccepted", published.Type);
@@ -139,6 +132,13 @@ public sealed class BackgroundWorkTests(PlatformFixture platform)
     {
         var user = await platform.RegisterAsync();
         return (user, await user.CreateProjectAsync());
+    }
+
+    private async Task DispatchAllAsync(IEventPublisher publisher)
+    {
+        while (await CreateDispatcher(publisher).DispatchBatchAsync(Token) > 0)
+        {
+        }
     }
 
     private JobRunner CreateRunner() => new(
