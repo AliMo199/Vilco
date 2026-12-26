@@ -17,6 +17,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # The sandbox images need about 7 GB, and the runner has too little room for them and the services.
+      - name: Remove tools that are not used
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
@@ -35,6 +41,7 @@ jobs:
         run: |
           node scripts/setup-services.mjs
           docker image ls vilco-sandbox-react
+          docker builder prune --all --force > /dev/null
           cd services
           .venv/bin/ruff format --check .
           .venv/bin/ruff check .
