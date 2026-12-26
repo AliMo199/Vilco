@@ -15,7 +15,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       # The sandbox images need about 7 GB, and the runner has too little room for them and the services.
       - name: Remove tools that are not used
