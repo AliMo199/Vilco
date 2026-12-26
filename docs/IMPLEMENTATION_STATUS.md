@@ -11,7 +11,7 @@ code. Vilco has not been deployed to a real server yet.
 
 | Milestone | Status | Evidence |
 |---|---|---|
-| M0 Engineering foundation | Done locally | Clean build, lint, format and tests; compose services healthy. The CI workflow has never run, because there is no remote. |
+| M0 Engineering foundation | Done | Clean build, lint, format and tests; compose services healthy. The whole CI workflow passes on GitHub. |
 | M1 Platform foundation | Done, with the gaps below | A signed-in user uploads designs securely; tests listed below |
 | M2 Visual intelligence | Done, except Figma and live checks of cloud providers | Screenshots are analyzed, reviewed and corrected in the browser tests. A local model was used for real. Anthropic and OpenAI have not been called yet. |
 | M3 Requirements and Blueprint | Done | Browser tests go from screenshots to an approved, locked Blueprint. Direct SQL changes to approved versions are refused. |
@@ -61,7 +61,7 @@ Run on 2026-12-26 on Windows 11 with .NET SDK 11.0.101, Node.js 26.15.1 and Pyth
 | `dotnet format Vilco.slnx --verify-no-changes` | No changes |
 | `dotnet ef migrations has-pending-model-changes` | None |
 | `node scripts/test-services.mjs` | 269 passed, 0 skipped (138 unit, 131 integration) on the Docker services |
-| `ruff check`, `mypy` (strict), `pytest` in `services` | Clean, clean, 171 passed (18 for images and OCR, 11 for comparing pages, 50 for AI services, 43 for changing code, 34 for generation, 15 for the sandboxes) |
+| `ruff check`, `mypy` (strict), `pytest` in `services` | Clean, clean, 176 passed (18 for images and OCR, 11 for comparing pages, 50 for AI services, 43 for changing code, 34 for generation, 20 for the sandboxes) |
 | `npm audit`, `npm run lint`, `npm run build` | 0 vulnerabilities, clean, built |
 | `npm test` | 17 passed |
 | `npm run e2e` | 14 passed (7 flows on desktop and mobile Chromium, with axe WCAG A/AA scans) |
@@ -69,6 +69,9 @@ Run on 2026-12-26 on Windows 11 with .NET SDK 11.0.101, Node.js 26.15.1 and Pyth
 | `node scripts/backup.mjs` | Verified, detected a damaged and an incomplete backup, and restored a destroyed system with identical files |
 | `node scripts/load-test.mjs 50 60` | 18,680 requests, no errors, 95% of reads under 50 ms with 50,000 projects in the database |
 | `dotnet list package --vulnerable`, `scripts/audit-python.mjs` | None; one accepted exception for Pillow |
+
+GitHub Actions ran the same checks on 2026-12-26 on Ubuntu with two processors, with an empty database for the backup. It found
+that the sandbox and the local services could not start on computers with fewer than four processors. That is fixed.
 
 OSV.dev was also queried for real: it knew no problems in the packages of the templates on 2026-12-26.
 
@@ -97,6 +100,7 @@ Before a real deployment:
 
 Smaller gaps:
 
+- `backup.mjs verify` also checks uploaded code and patches, but this has only run on a database without any.
 - Archived projects cannot be reopened, and organizations and accounts cannot be renamed.
 - People cannot leave an organization by themselves without deleting their account.
 - Limits are the same for every organization. There are no plans, and AI cost is an estimate.
