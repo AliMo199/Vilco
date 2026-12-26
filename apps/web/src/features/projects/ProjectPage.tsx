@@ -135,7 +135,7 @@ export function ProjectPage() {
         </section>
       )}
       <DesignLibrary projectId={current.id} canEdit={canEdit && current.status !== "Processing"} />
-      <AnalysisPanel project={current} canEdit={canEdit} canAllow={hasRole(role, "Admin")} />
+      <AnalysisPanel project={current} canEdit={canEdit} canConnect={hasRole(role, "Admin")} />
       <BlueprintPanel project={current} />
       <GenerationPanel projectId={current.id} />
       <Activity projectId={current.id} />

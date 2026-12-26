@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using RabbitMQ.Client;
+using Vilco.Application.Ai;
 using Vilco.Application.Analysis;
 using Vilco.Application.DesignAssets;
 using Vilco.Domain.Operations;
@@ -140,14 +141,24 @@ public sealed class ExternalServiceTests
     }
 
     [Fact]
-    public async Task Ai_orchestrator_reports_its_provider()
+    public async Task Ai_orchestrator_matches_the_contract_and_explains_problems()
     {
         using var client = new HttpClient { BaseAddress = new Uri(Setting("VILCO_TEST_AI_URL")) };
         var orchestrator = new AiOrchestratorClient(client);
-        await Assert.ThrowsAsync<HttpRequestException>(() => orchestrator.GetProviderAsync(Token));
-
+        var metadata = new AiConnectionData("compatible", "http://169.254.169.254/v1", "key", "m", 1.5m, 2);
+        await Assert.ThrowsAsync<HttpRequestException>(() => orchestrator.TestAsync(metadata, Token));
         client.DefaultRequestHeaders.Add(ServiceClient.KeyHeader, Setting("VILCO_TEST_SERVICE_KEY"));
-        await orchestrator.GetProviderAsync(Token);
+
+        Assert.Equal("address_not_allowed", (await orchestrator.TestAsync(metadata, Token)).FailureCode);
+        Assert.Equal("address_not_allowed", (await orchestrator.ListModelsAsync(metadata, Token)).FailureCode);
+        var openAi = metadata with { Kind = "openai", BaseUrl = null, ApiKey = null };
+        Assert.Equal("key_missing", (await orchestrator.TestAsync(openAi, Token)).FailureCode);
+        var analysis = await orchestrator.AnalyzeScreenAsync(
+            openAi,
+            Samples.DrawnPng(40, 30),
+            new ScreenObservations("1.0", 40, 30, [], [], []),
+            Token);
+        Assert.Equal((null, "ai_rejected"), (analysis.Analysis, analysis.FailureCode));
     }
 
     private static S3ObjectStorage CreateStorage() => new S3ObjectStorage(new S3Options

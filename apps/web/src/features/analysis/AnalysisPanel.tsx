@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
-import { Badge, Button, buttonClass, ErrorNotice, Loading, Notice } from "../../components/ui";
+import { Badge, Button, buttonClass, ErrorNotice, Loading } from "../../components/ui";
 import { api } from "../../lib/api";
 import type {
   AnalysisMode,
@@ -24,37 +24,10 @@ function useRefreshAnalysis(projectId: string) {
     );
 }
 
-function Consent({ project, provider, canAllow }: { project: Project; provider: string; canAllow: boolean }) {
-  const refresh = useRefreshAnalysis(project.id);
-  const allow = useMutation({
-    mutationFn: () => api("PUT", `/organizations/${project.organizationId}/ai-consent`, { provider }),
-    onSuccess: refresh,
-  });
-  const name = providerName(provider);
-  return (
-    <Notice tone="info">
-      <p className="font-medium">{name} is outside Vilco</p>
-      <p className="mt-1">
-        Your screens and the text in them would be sent to {name} for analysis. Do not send screens that show personal
-        or confidential data. This permission covers every project in the organization, and an admin can withdraw it
-        here.
-      </p>
-      {allow.isError && <p className="mt-2 text-red-800">{allow.error.message}</p>}
-      {canAllow ? (
-        <Button className="mt-3" disabled={allow.isPending} onClick={() => { allow.mutate(); }}>
-          Allow sending screens to {name}
-        </Button>
-      ) : (
-        <p className="mt-2 font-medium">Ask an organization admin to allow this.</p>
-      )}
-    </Notice>
-  );
-}
-
-function StartAnalysis({ project, options, canAllow }: {
+function StartAnalysis({ project, options, canConnect }: {
   project: Project;
   options: AnalysisOptions;
-  canAllow: boolean;
+  canConnect: boolean;
 }) {
   const [mode, setMode] = useState<AnalysisMode>("Local");
   const refresh = useRefreshAnalysis(project.id);
@@ -62,15 +35,7 @@ function StartAnalysis({ project, options, canAllow }: {
     mutationFn: () => api<AnalysisRunSummary>("POST", `/projects/${project.id}/analysis`, { mode }),
     onSuccess: refresh,
   });
-  const withdraw = useMutation({
-    mutationFn: () => api("PUT", `/organizations/${project.organizationId}/ai-consent`, { provider: null }),
-    onSuccess: async () => {
-      setMode("Local");
-      await refresh();
-    },
-  });
-  const external = options.externalProvider;
-  const needsConsent = mode === "External" && !options.externalAllowed;
+  const ai = options.ai;
   const choices = [
     {
       value: "Local" as const,
@@ -80,12 +45,12 @@ function StartAnalysis({ project, options, canAllow }: {
     },
     {
       value: "External" as const,
-      label: external === null ? "With an AI provider" : `With ${providerName(external.provider)} (${external.model})`,
+      label: ai === null ? "With an AI model" : `With ${ai.model} at ${ai.host}`,
       hint:
-        external === null
-          ? "Not available. No AI provider is configured on this server."
-          : `Better at naming and grouping. Stops starting new screens at about $${options.maxCostPerRunUsd.toFixed(2)}.`,
-      disabled: external === null,
+        ai === null
+          ? "Not available yet. Connect Anthropic, OpenAI or a model on your own computer first."
+          : `Better at naming and grouping. Your screens and the text in them are sent to ${ai.host}. Stops starting new screens at about $${options.maxCostPerRunUsd.toFixed(2)}.`,
+      disabled: ai === null,
     },
   ];
 
@@ -110,19 +75,15 @@ function StartAnalysis({ project, options, canAllow }: {
           </label>
         ))}
       </fieldset>
-      {needsConsent && external !== null && (
-        <Consent project={project} provider={external.provider} canAllow={canAllow} />
-      )}
       {start.isError && <ErrorNotice error={start.error} />}
-      {withdraw.isError && <ErrorNotice error={withdraw.error} />}
       <div className="flex flex-wrap gap-3">
-        <Button disabled={start.isPending || needsConsent} onClick={() => { start.mutate(); }}>
+        <Button disabled={start.isPending} onClick={() => { start.mutate(); }}>
           {start.isPending ? "Starting…" : "Analyze designs"}
         </Button>
-        {options.externalAllowed && external !== null && canAllow && (
-          <Button variant="secondary" disabled={withdraw.isPending} onClick={() => { withdraw.mutate(); }}>
-            Stop allowing {providerName(external.provider)}
-          </Button>
+        {canConnect && (
+          <Link className={buttonClass("secondary")} to={`/organizations/${project.organizationId}/ai`}>
+            {ai === null ? "Connect an AI model" : "Change the AI model"}
+          </Link>
         )}
       </div>
     </div>
@@ -166,10 +127,10 @@ const outcomeLabels = {
   Cancelled: { label: "Cancelled", tone: "neutral" },
 } as const;
 
-export function AnalysisPanel({ project, canEdit, canAllow }: {
+export function AnalysisPanel({ project, canEdit, canConnect }: {
   project: Project;
   canEdit: boolean;
-  canAllow: boolean;
+  canConnect: boolean;
 }) {
   const options = useQuery({
     queryKey: ["analysis-options", project.id],
@@ -226,7 +187,7 @@ export function AnalysisPanel({ project, canEdit, canAllow }: {
               A new analysis starts from the images again. Corrections stay with the analysis you made them in.
             </p>
           )}
-          <StartAnalysis project={project} options={options.data} canAllow={canAllow} />
+          <StartAnalysis project={project} options={options.data} canConnect={canConnect} />
         </>
       )}
     </section>

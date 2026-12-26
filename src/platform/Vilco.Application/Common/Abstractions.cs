@@ -15,6 +15,8 @@ public interface IVilcoDbContext
 {
     DbSet<Organization> Organizations { get; }
 
+    DbSet<AiConnection> AiConnections { get; }
+
     DbSet<Project> Projects { get; }
 
     DbSet<DesignAsset> DesignAssets { get; }

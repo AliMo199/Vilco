@@ -93,6 +93,9 @@ public sealed class DeletionService(
             await MarkAsync(project, cancellationToken);
         }
 
+        database.AiConnections.RemoveRange(await database.AiConnections
+            .Where(connection => connection.OrganizationId == organization.Id)
+            .ToListAsync(cancellationToken));
         organization.MarkDeleted(NowUtc);
         activity.Audit("organization.deleted", "organization", organization.Id, organization.Id);
     }

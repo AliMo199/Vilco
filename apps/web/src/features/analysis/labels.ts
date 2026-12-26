@@ -27,7 +27,7 @@ export const evidenceLabels: Record<EvidenceStatus, string> = {
   Conflicted: "Conflicting evidence",
 };
 
-const providerNames: Record<string, string> = { anthropic: "Anthropic", openai: "OpenAI" };
+const providerNames: Record<string, string> = { Anthropic: "Anthropic", OpenAi: "OpenAI", Compatible: "Your AI service" };
 
 export function providerName(provider: string): string {
   return providerNames[provider] ?? provider;

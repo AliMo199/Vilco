@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Vilco.Application.Ai;
 using Vilco.Application.Analysis;
 using Vilco.Application.Generation;
 using Vilco.Application.Usage;
@@ -185,6 +186,7 @@ public sealed class PlatformFixture : WebApplicationFactory<Program>, IAsyncLife
         {
             services.AddSingleton<IDesignProcessor>(Analysis);
             services.AddSingleton<IAiOrchestrator>(Analysis);
+            services.AddSingleton<IAiConnectionTester>(Analysis);
             services.AddSingleton<IGenerationEngine>(Analysis);
             services.AddSingleton<IExecutionService>(Analysis);
             services.AddSingleton<IDependencyScanner>(Analysis);
@@ -223,6 +225,16 @@ public sealed class TestUser(HttpClient client)
         var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         var isJson = response.Content.Headers.ContentType?.MediaType?.EndsWith("json", StringComparison.Ordinal) == true;
         return new ApiResult(response, isJson && text.Length > 0 ? JsonNode.Parse(text) : null);
+    }
+
+    /// <summary>Connects a model on "this computer" that needs no key.</summary>
+    public async Task ConnectAiAsync(string baseUrl = "http://localhost:11434/v1")
+    {
+        var result = await SendAsync(
+            HttpMethod.Put,
+            $"/api/v1/organizations/{OrganizationId}/ai-connection",
+            new { kind = "Compatible", baseUrl, model = "local-model" });
+        Assert.True(result.Status == 200, $"returned {result.Status}: {result.Json}");
     }
 
     public async Task<Guid> CreateProjectAsync(string name = "Storefront")

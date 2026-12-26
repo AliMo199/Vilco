@@ -1,8 +1,9 @@
 using Vilco.Domain.Common;
+using Vilco.Domain.Organizations;
 
 namespace Vilco.Domain.Analysis;
 
-/// <summary>Local analysis never leaves Vilco. External analysis sends screens to an AI provider.</summary>
+/// <summary>Local analysis uses fixed rules. External analysis sends screens to the AI service of the organization.</summary>
 public enum AnalysisMode
 {
     Local,
@@ -59,6 +60,9 @@ public sealed class DesignAnalysisRun
 
     public string? Model { get; private set; }
 
+    /// <summary>The revision of the AI connection that was allowed when the analysis started.</summary>
+    public Guid? AiRevision { get; private set; }
+
     public string IdempotencyKey { get; private set; } = string.Empty;
 
     public AnalysisRunStatus Status { get; private set; }
@@ -78,8 +82,7 @@ public sealed class DesignAnalysisRun
     public static DesignAnalysisRun Start(
         Guid projectId,
         AnalysisMode mode,
-        string? provider,
-        string? model,
+        AiConnection? ai,
         string idempotencyKey,
         Guid requestedByUserId,
         DateTime nowUtc) => new()
@@ -87,8 +90,9 @@ public sealed class DesignAnalysisRun
             Id = Guid.CreateVersion7(),
             ProjectId = projectId,
             Mode = mode,
-            Provider = provider,
-            Model = model,
+            Provider = ai is null ? null : ai.Kind.ToString(),
+            Model = ai?.Model,
+            AiRevision = ai?.Revision,
             IdempotencyKey = idempotencyKey,
             Status = AnalysisRunStatus.Running,
             RequestedByUserId = requestedByUserId,

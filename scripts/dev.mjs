@@ -21,11 +21,10 @@ if (process.argv.includes("--services")) {
   children.push(startService("execution", 5096, { ...process.env, VILCO_SERVICE_KEY: settings.VILCO_SERVICE_KEY }));
 } else {
   const key = randomBytes(24).toString("hex");
-  const aiSettings = Object.fromEntries(Object.entries(settings).filter(([name]) => name.startsWith("VILCO_AI_")));
   apiEnv = { ...process.env, Services__Key: key };
   children.push(
     startService("design", 5091, { ...process.env, VILCO_SERVICE_KEY: key }),
-    startService("ai", 5092, { ...process.env, ...aiSettings, VILCO_SERVICE_KEY: key }),
+    startService("ai", 5092, { ...process.env, VILCO_AI_ALLOW_PRIVATE: "true", VILCO_SERVICE_KEY: key }),
     startService("generation", 5095, { ...process.env, VILCO_SERVICE_KEY: key }),
     startService("execution", 5096, { ...process.env, VILCO_SERVICE_KEY: key }),
   );

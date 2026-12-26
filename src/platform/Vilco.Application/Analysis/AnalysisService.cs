@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Vilco.Application.Ai;
 using Vilco.Application.Common;
 using Vilco.Application.Jobs;
 using Vilco.Application.Usage;
@@ -12,12 +13,12 @@ using Vilco.Domain.Projects;
 namespace Vilco.Application.Analysis;
 
 public sealed record AnalysisOptionsDto(
-    ExternalProvider? ExternalProvider,
-    bool ExternalAllowed,
+    AiTargetDto? Ai,
     int MaxScreensPerRun,
     decimal MaxCostPerRunUsd);
 
-public sealed record AiConsentRequest(string? Provider);
+/// <summary>The AI service that an admin connected, and where it is.</summary>
+public sealed record AiTargetDto(AiProviderKind Kind, string Model, string Host);
 
 public sealed record StartAnalysisRequest(AnalysisMode Mode);
 
@@ -110,7 +111,6 @@ public sealed class AnalysisService(
     AccessControl access,
     ActivityRecorder activity,
     IRequestContext request,
-    IAiOrchestrator ai,
     AnalysisLimits limits,
     IEnumerable<IJobHandler> handlers,
     UsageService usage,
@@ -121,32 +121,16 @@ public sealed class AnalysisService(
     public async Task<AnalysisOptionsDto> GetOptionsAsync(Guid projectId, CancellationToken cancellationToken)
     {
         var project = await access.RequireProjectAsync(projectId, OrganizationRole.Viewer, cancellationToken);
-        var provider = await FindProviderAsync(cancellationToken);
-        var allowed = provider is not null
-            && await HasConsentAsync(project.OrganizationId, provider.Provider, cancellationToken);
-        return new AnalysisOptionsDto(provider, allowed, limits.MaxScreensPerRun, limits.MaxCostPerRunUsd);
-    }
-
-    /// <summary>Allows the named provider, or withdraws permission when it is null.</summary>
-    public async Task SetConsentAsync(Guid organizationId, AiConsentRequest input, CancellationToken cancellationToken)
-    {
-        await access.RequireOrganizationAsync(organizationId, OrganizationRole.Admin, cancellationToken);
-        if (input.Provider is not null && (await FindProviderAsync(cancellationToken))?.Provider != input.Provider)
-        {
-            throw new RequestInvalidException("provider", "This AI provider is not available.");
-        }
-
-        var organization = await database.Organizations.FirstAsync(
-            candidate => candidate.Id == organizationId,
-            cancellationToken);
-        organization.SetExternalAiConsent(input.Provider, request.UserId, NowUtc);
-        activity.Audit(
-            input.Provider is null ? "ai_consent.withdrawn" : "ai_consent.granted",
-            "organization",
-            organizationId,
-            organizationId,
-            metadata: new { input.Provider });
-        await database.SaveChangesAsync(cancellationToken);
+        var connection = await FindConnectionAsync(project.OrganizationId, cancellationToken);
+        return new AnalysisOptionsDto(
+            connection is null
+                ? null
+                : new AiTargetDto(
+                    connection.Kind,
+                    connection.Model,
+                    AiConnectionService.DescribeHost(connection.Kind, connection.BaseUrl)),
+            limits.MaxScreensPerRun,
+            limits.MaxCostPerRunUsd);
     }
 
     /// <summary>Starts an analysis. Repeating an idempotency key returns the run it created.</summary>
@@ -172,8 +156,9 @@ public sealed class AnalysisService(
             return ToDto(existing);
         }
 
-        var provider = mode == AnalysisMode.External
-            ? await RequireAllowedProviderAsync(project.OrganizationId, cancellationToken)
+        var connection = mode == AnalysisMode.External
+            ? await FindConnectionAsync(project.OrganizationId, cancellationToken)
+                ?? throw new ConflictException("ai_not_connected", "An organization admin must connect an AI service first.")
             : null;
         var assets = await LoadAssetsAsync(projectId, cancellationToken);
         project.TransitionTo(ProjectStatus.Processing, NowUtc);
@@ -181,8 +166,7 @@ public sealed class AnalysisService(
         var run = DesignAnalysisRun.Start(
             projectId,
             mode,
-            provider?.Provider,
-            provider?.Model,
+            connection,
             key,
             request.UserId,
             NowUtc);
@@ -192,7 +176,7 @@ public sealed class AnalysisService(
             run.Id,
             request.UserId,
             assets.Count,
-            provider is not null,
+            connection is not null,
             cancellationToken);
         database.AnalysisRuns.Add(run);
         for (var position = 0; position < assets.Count; position++)
@@ -218,7 +202,7 @@ public sealed class AnalysisService(
             run.Id,
             project.OrganizationId,
             projectId,
-            new { mode = mode.ToString(), provider?.Provider, screens = assets.Count });
+            new { mode = mode.ToString(), provider = connection?.Kind.ToString(), screens = assets.Count });
         activity.Publish(
             "DesignAnalysisRequested",
             projectId,
@@ -538,38 +522,10 @@ public sealed class AnalysisService(
         PlatformJob.Create(projectId, type, subjectId, $"{type}:{subjectId:N}", request.CorrelationId, availableAtUtc);
 
     /// <summary>A stopped AI service only disables external analysis.</summary>
-    private async Task<ExternalProvider?> FindProviderAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await ai.GetProviderAsync(cancellationToken);
-        }
-        catch (HttpRequestException)
-        {
-            return null;
-        }
-    }
-
-    private Task<bool> HasConsentAsync(Guid organizationId, string provider, CancellationToken cancellationToken) =>
-        database.Organizations.AnyAsync(
-            organization => organization.Id == organizationId && organization.ExternalAiProvider == provider,
+    private Task<AiConnection?> FindConnectionAsync(Guid organizationId, CancellationToken cancellationToken) =>
+        database.AiConnections.AsNoTracking().FirstOrDefaultAsync(
+            connection => connection.OrganizationId == organizationId,
             cancellationToken);
-
-    private async Task<ExternalProvider> RequireAllowedProviderAsync(
-        Guid organizationId,
-        CancellationToken cancellationToken)
-    {
-        var provider = await FindProviderAsync(cancellationToken)
-            ?? throw new ConflictException("ai_not_configured", "No external AI provider is available.");
-        if (!await HasConsentAsync(organizationId, provider.Provider, cancellationToken))
-        {
-            throw new ConflictException(
-                "ai_consent_required",
-                "An organization admin must first allow screens to be sent to this AI provider.");
-        }
-
-        return provider;
-    }
 
     private async Task<List<DesignAsset>> LoadAssetsAsync(Guid projectId, CancellationToken cancellationToken)
     {

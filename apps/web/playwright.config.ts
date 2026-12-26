@@ -8,6 +8,7 @@ const python = `${root}services/.venv/${process.platform === "win32" ? "Scripts/
 const serviceKey = "end-to-end-tests";
 const servicePorts = [5093, 5094, 5097, 5098] as const;
 
+export const aiPort = 5099;
 export const mailDirectory = `${root}.local/e2e/mail`;
 
 // Runs beside a normal development session: separate ports, database, objects and mail.
@@ -26,9 +27,10 @@ export default defineConfig({
       cwd: `${root}services`,
       url: `http://127.0.0.1:${servicePorts[index]}/health`,
       timeout: 60_000,
-      // No provider is configured, so these tests can never send an image anywhere.
-      env: { VILCO_SERVICE_KEY: serviceKey, VILCO_AI_PROVIDER: "" },
+      env: { VILCO_SERVICE_KEY: serviceKey, VILCO_AI_ALLOW_PRIVATE: "true" },
     })),
+    // The only AI in these tests. No image leaves this computer.
+    { command: `node e2e/fake-ai-server.ts ${aiPort}`, url: `http://127.0.0.1:${aiPort}/v1/models` },
     {
       command: "dotnet run --project src/platform/Vilco.Api --no-launch-profile",
       cwd: root,

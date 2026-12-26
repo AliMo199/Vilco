@@ -77,17 +77,17 @@ services:
         retries: 6
         start_period: 20s
 
-  # The only service with an AI provider key and a reason to reach the internet.
+  # Talks to the AI service that an organization chose. The key arrives with each request and is not kept.
   ai-orchestrator:
     image: vilco-services
     depends_on: [design-processor]
     command: ["uvicorn", "--factory", "vilco_services.ai.app:create", "--host", "0.0.0.0", "--port", "8000"]
     environment:
       VILCO_SERVICE_KEY: ${VILCO_SERVICE_KEY:?run node scripts/init-env.mjs}
-      VILCO_AI_PROVIDER: ${VILCO_AI_PROVIDER:-}
-      VILCO_AI_API_KEY: ${VILCO_AI_API_KEY:-}
-      VILCO_AI_MODEL: ${VILCO_AI_MODEL:-}
-      VILCO_AI_PRICE_PER_MTOK: ${VILCO_AI_PRICE_PER_MTOK:-}
+      # On your own computer, people may use a model that runs on it. "localhost" then means the computer, not the container.
+      VILCO_AI_ALLOW_PRIVATE: "true"
+      VILCO_AI_LOCALHOST: host.docker.internal
+    extra_hosts: ["host.docker.internal:host-gateway"]
     ports:
       - "127.0.0.1:${VILCO_AI_PORT:-5092}:8000"
     <<: *hardened

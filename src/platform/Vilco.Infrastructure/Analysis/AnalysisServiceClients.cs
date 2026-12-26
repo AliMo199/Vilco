@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Vilco.Application.Ai;
 using Vilco.Application.Analysis;
 using Vilco.Domain.Analysis;
 using Vilco.Domain.Operations;
@@ -68,28 +69,26 @@ public sealed class DesignProcessorClient(HttpClient client) : IDesignProcessor
     }
 }
 
-public sealed class AiOrchestratorClient(HttpClient client) : IAiOrchestrator
+public sealed class AiOrchestratorClient(HttpClient client) : IAiOrchestrator, IAiConnectionTester
 {
-    public async Task<ExternalProvider?> GetProviderAsync(CancellationToken cancellationToken)
-    {
-        using var response = await client.GetAsync("v1/provider", cancellationToken);
-        return (await ServiceClient.ReadAsync<ProviderStatus>(response, cancellationToken)).External;
-    }
+    public Task<AiModels> ListModelsAsync(AiConnectionData connection, CancellationToken cancellationToken) =>
+        PostAsync<AiModels>("v1/models", connection, cancellationToken);
 
-    public async Task<AiScreenResult> AnalyzeScreenAsync(
+    public Task<AiTestResult> TestAsync(AiConnectionData connection, CancellationToken cancellationToken) =>
+        PostAsync<AiTestResult>("v1/connection-test", connection, cancellationToken);
+
+    public Task<AiScreenResult> AnalyzeScreenAsync(
+        AiConnectionData connection,
         byte[] imagePng,
         ScreenObservations observations,
-        CancellationToken cancellationToken)
-    {
-        using var response = await client.PostAsJsonAsync(
-            "v1/screen-analysis",
-            new { imagePng, observations },
-            AnalysisJson.Options,
-            cancellationToken);
-        return await ServiceClient.ReadAsync<AiScreenResult>(response, cancellationToken);
-    }
+        CancellationToken cancellationToken) =>
+        PostAsync<AiScreenResult>("v1/screen-analysis", new { connection, imagePng, observations }, cancellationToken);
 
-    private sealed record ProviderStatus(ExternalProvider? External);
+    private async Task<T> PostAsync<T>(string path, object body, CancellationToken cancellationToken)
+    {
+        using var response = await client.PostAsJsonAsync(path, body, AnalysisJson.Options, cancellationToken);
+        return await ServiceClient.ReadAsync<T>(response, cancellationToken);
+    }
 }
 
 public sealed class ModelExecutionLog(IServiceScopeFactory scopes) : IModelExecutionLog

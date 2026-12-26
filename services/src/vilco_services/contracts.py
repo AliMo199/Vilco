@@ -212,16 +212,30 @@ class CrossScreenAnalysis(Contract):
     navigation: list[NavigationHypothesis]
 
 
-class ProviderInfo(Contract):
-    provider: str
-    model: str
+class AiConnection(Contract):
+    """Where to send a request. It arrives with every request and is never kept."""
+
+    kind: Literal["anthropic", "openai", "compatible"]
+    base_url: Annotated[str, Field(max_length=300)] | None = None
+    api_key: Annotated[str | None, Field(max_length=500, repr=False)] = None
+    model: Annotated[str, Field(max_length=100)] = ""
+    input_price: Annotated[float, Field(ge=0, le=10_000)] = 0
+    output_price: Annotated[float, Field(ge=0, le=10_000)] = 0
 
 
-class ProviderStatus(Contract):
-    external: ProviderInfo | None
+class ModelList(Contract):
+    models: list[str]
+    failure_code: str | None
+
+
+class ConnectionTest(Contract):
+    # None when everything works. The codes are explained by the platform.
+    failure_code: str | None
+    latency_ms: int
 
 
 class ScreenAnalysisRequest(Contract):
+    connection: AiConnection
     image_png: str
     observations: ScreenObservations
 

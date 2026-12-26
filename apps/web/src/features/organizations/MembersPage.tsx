@@ -61,12 +61,10 @@ export function MembersPage() {
     <div className="space-y-6">
       <PageHeading title={`${organization?.name ?? "Organization"} members`}>
         {hasRole(actorRole, "Member") && (
-          <Link
-            className="text-sm font-medium text-accent underline underline-offset-2"
-            to={`/organizations/${organizationId}/usage`}
-          >
-            Usage and limits
-          </Link>
+          <span className="flex flex-wrap gap-4 text-sm font-medium text-accent underline underline-offset-2">
+            <Link to={`/organizations/${organizationId}/usage`}>Usage and limits</Link>
+            <Link to={`/organizations/${organizationId}/ai`}>AI model</Link>
+          </span>
         )}
       </PageHeading>
       {change.isError && <ErrorNotice error={change.error} />}

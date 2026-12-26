@@ -1,3 +1,4 @@
+using Vilco.Application.Ai;
 using Vilco.Application.Analysis;
 using Vilco.Application.Blueprints;
 using Vilco.Application.Generation;
@@ -8,14 +9,17 @@ namespace Vilco.IntegrationTests;
 /// Stands in for the Python services. Every screen has a card with a button. The screen name is the
 /// image's width, and a button leads to the screen that is one pixel wider.
 /// </summary>
-public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator, IGenerationEngine, IExecutionService, IDependencyScanner
+public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator, IAiConnectionTester, IGenerationEngine, IExecutionService, IDependencyScanner
 {
     private int _buildCalls;
 
     private int _observeCalls;
     private int _aiCalls;
 
-    public ExternalProvider? Provider { get; set; }
+    /// <summary>Everything that would have been sent to an AI service, with the key.</summary>
+    public List<AiConnectionData> AiConnections { get; } = [];
+
+    public string? AiProblem { get; set; }
 
     public Func<int, AiScreenResult>? AiAnswer { get; set; }
 
@@ -44,7 +48,8 @@ public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator, IG
 
     public void Reset()
     {
-        Provider = null;
+        AiConnections.Clear();
+        AiProblem = null;
         AiAnswer = null;
         ChangeObservation = null;
         RejectImages = false;
@@ -139,14 +144,30 @@ public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator, IG
         CancellationToken cancellationToken) =>
         Task.FromResult(Scan is null ? [] : Scan());
 
-    public Task<ExternalProvider?> GetProviderAsync(CancellationToken cancellationToken) => Task.FromResult(Provider);
+    public Task<AiModels> ListModelsAsync(AiConnectionData connection, CancellationToken cancellationToken)
+    {
+        AiConnections.Add(connection);
+        return Task.FromResult(new AiModels(AiProblem is null ? ["model-a", "model-b"] : [], AiProblem));
+    }
+
+    public Task<AiTestResult> TestAsync(AiConnectionData connection, CancellationToken cancellationToken)
+    {
+        AiConnections.Add(connection);
+        return Task.FromResult(new AiTestResult(AiProblem, 5));
+    }
 
     public Task<AiScreenResult> AnalyzeScreenAsync(
+        AiConnectionData connection,
         byte[] imagePng,
         ScreenObservations observations,
         CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref _aiCalls);
+        lock (AiConnections)
+        {
+            AiConnections.Add(connection);
+        }
+
         return Task.FromResult(AiAnswer?.Invoke(observations.Width) ?? new AiScreenResult(
             CreateAnalysis(observations.Width) with { Name = "Named by AI" },
             null,

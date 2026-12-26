@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Vilco.Application.Ai;
 
 namespace Vilco.Application.Analysis;
 
@@ -93,7 +94,6 @@ public sealed record PageComparison(
     IReadOnlyList<ElementMeasurement> Measurements,
     byte[] DifferencePng);
 
-public sealed record ExternalProvider(string Provider, string Model);
 
 public sealed record ModelExecutionData(
     string Provider,
@@ -136,10 +136,8 @@ public interface IDesignProcessor
 
 public interface IAiOrchestrator
 {
-    /// <summary>Returns null when no external provider is configured.</summary>
-    Task<ExternalProvider?> GetProviderAsync(CancellationToken cancellationToken);
-
     Task<AiScreenResult> AnalyzeScreenAsync(
+        AiConnectionData connection,
         byte[] imagePng,
         ScreenObservations observations,
         CancellationToken cancellationToken);

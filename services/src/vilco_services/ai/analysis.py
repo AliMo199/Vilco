@@ -26,7 +26,6 @@ from .providers import JsonObject, Price, Prompt, Provider, Reply, parse_json
 
 PROMPT_VERSION = "screen_analysis.v1"
 MAX_IMAGE_SIDE = 2800
-MAX_TRANSIENT_RETRIES = 2
 MAX_RETRY_DELAY_SECONDS = 20.0
 INSTRUCTIONS = files(__package__).joinpath("prompts", f"{PROMPT_VERSION}.md").read_text(encoding="utf-8")
 
@@ -186,7 +185,7 @@ class ScreenAnalyst:
         image = shrink(image_png)
         text = request
         for attempt in range(2):
-            reply = self._send_with_retries(Prompt(INSTRUCTIONS, text, image, OUTPUT_SCHEMA), executions)
+            reply = self._send_with_retries(Prompt(INSTRUCTIONS, text, OUTPUT_SCHEMA, image), executions)
             if reply.outcome != "succeeded":
                 return self._failure(f"ai_{reply.outcome}", reply.outcome == "unavailable", executions)
 
@@ -216,7 +215,7 @@ class ScreenAnalyst:
         return problems, None if problems else finish(draft, observations)
 
     def _send_with_retries(self, prompt: Prompt, executions: list[ModelExecution]) -> Reply:
-        for attempt in range(MAX_TRANSIENT_RETRIES + 1):
+        for attempt in range(self._provider.max_retries + 1):
             reply = self._provider.send(prompt)
             executions.append(
                 ModelExecution(
@@ -231,7 +230,7 @@ class ScreenAnalyst:
                     request_id=reply.request_id,
                 )
             )
-            if reply.outcome != "unavailable" or attempt == MAX_TRANSIENT_RETRIES:
+            if reply.outcome != "unavailable" or attempt == self._provider.max_retries:
                 break
             backoff = 2 ** (attempt + 1) * random.uniform(0.75, 1.25)  # noqa: S311
             self._sleep(min(reply.retry_after_seconds or backoff, MAX_RETRY_DELAY_SECONDS))

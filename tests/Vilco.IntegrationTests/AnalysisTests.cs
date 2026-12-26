@@ -9,8 +9,6 @@ namespace Vilco.IntegrationTests;
 [Collection(PlatformCollection.Name)]
 public sealed class AnalysisTests : IAsyncLifetime
 {
-    private static readonly ExternalProvider Provider = new("fake-ai", "fake-model");
-
     private readonly PlatformFixture _platform;
 
     public AnalysisTests(PlatformFixture platform)
@@ -101,33 +99,22 @@ public sealed class AnalysisTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task External_analysis_needs_consent_for_that_provider()
+    public async Task External_analysis_needs_a_connection_and_stops_when_it_changes()
     {
-        Services.Provider = Provider;
         var (user, project) = await CreateProjectAsync(1000);
-        var member = await _platform.AddMemberAsync(user, "Member");
-        var consent = $"/api/v1/organizations/{user.OrganizationId}/ai-consent";
+        Assert.Equal("ai_not_connected", (await TryStartAsync(user, project, "External")).Code);
+        await user.ConnectAiAsync();
+        var options = await ReadAsync(user, $"/api/v1/projects/{project}/analysis-options");
+        Assert.Equal("localhost:11434", Text(options["ai"]!, "host"));
 
-        Assert.Equal("ai_consent_required", (await TryStartAsync(user, project, "External")).Code);
-        Assert.Equal(403, (await member.SendAsync(HttpMethod.Put, consent, new { provider = "fake-ai" })).Status);
-        Assert.Equal(400, (await user.SendAsync(HttpMethod.Put, consent, new { provider = "someone-else" })).Status);
-        Assert.Equal(204, (await user.SendAsync(HttpMethod.Put, consent, new { provider = "fake-ai" })).Status);
-        var options = await ReadAsync(member, $"/api/v1/projects/{project}/analysis-options");
-        Assert.True(options["externalAllowed"]!.GetValue<bool>());
-
-        // The operator switches providers, so the old permission no longer applies.
-        Services.Provider = new ExternalProvider("another-ai", "m");
-        Assert.Equal("ai_consent_required", (await TryStartAsync(user, project, "External")).Code);
-        Services.Provider = Provider;
-
-        // Permission is withdrawn after the job was queued.
+        // Screens were allowed to go to the first address only.
         var run = await StartAsync(user, project, "External");
-        await user.SendAsync(HttpMethod.Put, consent, new { provider = (string?)null });
+        await user.ConnectAiAsync("http://other.example/v1");
         await FinishAsync();
         Assert.Equal(0, Services.AiCalls);
         var result = await ReadAsync(user, run);
         Assert.Equal("Failed", Text(result["run"]!, "status"));
-        Assert.Contains("withdrawn", Text(result["screens"]![0]!, "failureSummary"), StringComparison.Ordinal);
+        Assert.Contains("changed or removed", Text(result["screens"]![0]!, "failureSummary"), StringComparison.Ordinal);
         Assert.Equal("Failed", await StatusAsync(user, project));
     }
 
@@ -425,8 +412,6 @@ public sealed class AnalysisTests : IAsyncLifetime
             Assert.Equal(404, (await outsider.SendAsync(HttpMethod.Get, url)).Status);
         }
 
-        var consent = $"/api/v1/organizations/{owner.OrganizationId}/ai-consent";
-        Assert.Equal(404, (await outsider.SendAsync(HttpMethod.Put, consent, new { provider = "x" })).Status);
     }
 
     private static AiScreenResult Refused(decimal cost) =>
@@ -484,11 +469,8 @@ public sealed class AnalysisTests : IAsyncLifetime
 
     private async Task<(TestUser User, Guid Project)> CreateConsentedProjectAsync(params int[] widths)
     {
-        Services.Provider = Provider;
         var created = await CreateProjectAsync(widths);
-        var url = $"/api/v1/organizations/{created.User.OrganizationId}/ai-consent";
-        var consent = await created.User.SendAsync(HttpMethod.Put, url, new { provider = Provider.Provider });
-        Assert.Equal(204, consent.Status);
+        await created.User.ConnectAiAsync();
         return created;
     }
 

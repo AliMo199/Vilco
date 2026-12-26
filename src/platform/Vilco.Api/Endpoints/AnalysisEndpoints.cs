@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Vilco.Api.Http;
+using Vilco.Application.Ai;
 using Vilco.Application.Analysis;
 
 namespace Vilco.Api.Endpoints;
@@ -8,15 +9,30 @@ public static class AnalysisEndpoints
 {
     public static void MapAnalysis(this IEndpointRouteBuilder api)
     {
-        api.MapPut("/organizations/{organizationId:guid}/ai-consent", async (
+        var ai = api.MapGroup("/organizations/{organizationId:guid}/ai-connection").WithTags("AI").RequireAuthorization();
+        ai.MapGet("/", async (Guid organizationId, AiConnectionService service, CancellationToken token) =>
+            TypedResults.Ok(await service.GetAsync(organizationId, token))).WithName("GetAiConnection");
+        ai.MapPut("/", async (
             Guid organizationId,
-            AiConsentRequest input,
-            AnalysisService service,
+            AiConnectionRequest input,
+            AiConnectionService service,
             CancellationToken token) =>
+            TypedResults.Ok(await service.SaveAsync(organizationId, input, token))).WithName("SaveAiConnection");
+        ai.MapDelete("/", async (Guid organizationId, AiConnectionService service, CancellationToken token) =>
         {
-            await service.SetConsentAsync(organizationId, input, token);
+            await service.RemoveAsync(organizationId, token);
             return TypedResults.NoContent();
-        }).WithTags("Organizations").RequireAuthorization().WithName("SetAiConsent");
+        }).WithName("RemoveAiConnection");
+        ai.MapPost("/models", async (
+            Guid organizationId,
+            AiConnectionRequest input,
+            AiConnectionService service,
+            CancellationToken token) =>
+            TypedResults.Ok(await service.ListModelsAsync(organizationId, input, token)))
+            .RequireRateLimiting(TrafficLimits.StartPolicy).WithName("ListAiModels");
+        ai.MapPost("/test", async (Guid organizationId, AiConnectionService service, CancellationToken token) =>
+            TypedResults.Ok(await service.TestAsync(organizationId, token)))
+            .RequireRateLimiting(TrafficLimits.StartPolicy).WithName("TestAiConnection");
 
         api.MapGet("/projects/{projectId:guid}/analysis-options", async (
             Guid projectId,

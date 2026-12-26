@@ -105,8 +105,8 @@ services:
     command: ["uvicorn", "--factory", "vilco_services.ai.app:create", "--host", "0.0.0.0", "--port", "8000"]
     environment:
       VILCO_SERVICE_KEY: ${VILCO_SERVICE_KEY:?}
-      VILCO_AI_PROVIDER: ${VILCO_AI_PROVIDER:-}
-      VILCO_AI_API_KEY: ${VILCO_AI_API_KEY:-}
+      # People choose the address of their AI service. Private addresses would let them reach your own network.
+      VILCO_AI_ALLOW_PRIVATE: ${VILCO_AI_ALLOW_PRIVATE:-false}
     networks: [services, outside]
 
 networks:

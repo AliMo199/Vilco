@@ -14,6 +14,7 @@ import { BlueprintPage } from "../features/blueprints/BlueprintPage";
 import { QuestionsPage } from "../features/blueprints/QuestionsPage";
 import { GenerationPage } from "../features/generation/GenerationPage";
 import { MembersPage } from "../features/organizations/MembersPage";
+import { AiConnectionPage } from "../features/organizations/AiConnectionPage";
 import { UsagePage } from "../features/organizations/UsagePage";
 import { DashboardPage } from "../features/projects/DashboardPage";
 import { NewProjectPage } from "../features/projects/ProjectForm";
@@ -129,6 +130,7 @@ export function App() {
         <Route path="/projects/:projectId/generations/:generationId" element={<GenerationPage />} />
         <Route path="/organizations/:organizationId/members" element={<MembersPage />} />
         <Route path="/organizations/:organizationId/usage" element={<UsagePage />} />
+        <Route path="/organizations/:organizationId/ai" element={<AiConnectionPage />} />
         <Route path="/account" element={<AccountPage />} />
         <Route path="*" element={<PageHeading title="Page not found" />} />
       </Route>

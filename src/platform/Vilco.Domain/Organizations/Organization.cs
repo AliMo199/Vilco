@@ -54,13 +54,6 @@ public sealed class Organization
 
     public DateTime UpdatedAtUtc { get; private set; }
 
-    /// <summary>The AI provider this organization allows its screens to be sent to, if any.</summary>
-    public string? ExternalAiProvider { get; private set; }
-
-    public Guid? ExternalAiConsentByUserId { get; private set; }
-
-    public DateTime? ExternalAiConsentAtUtc { get; private set; }
-
     public DateTime? DeletedAtUtc { get; private set; }
 
     public byte[] RowVersion { get; private set; } = [];
@@ -132,8 +125,8 @@ public sealed class Organization
     {
         Name = "Deleted organization";
         _members.Clear();
-        SetExternalAiConsent(null, CreatedByUserId, nowUtc);
         DeletedAtUtc = nowUtc;
+        Touch(nowUtc);
     }
 
     /// <summary>
@@ -141,15 +134,6 @@ public sealed class Organization
     /// they cannot both take the last free place.
     /// </summary>
     public void ReserveUsage(DateTime nowUtc) => Touch(nowUtc);
-
-    /// <summary>Consent names one provider, so switching providers needs new consent.</summary>
-    public void SetExternalAiConsent(string? provider, Guid userId, DateTime nowUtc)
-    {
-        ExternalAiProvider = provider;
-        ExternalAiConsentByUserId = userId;
-        ExternalAiConsentAtUtc = nowUtc;
-        Touch(nowUtc);
-    }
 
     private static void EnsureCanManage(OrganizationRole actorRole, OrganizationRole affectedRole)
     {

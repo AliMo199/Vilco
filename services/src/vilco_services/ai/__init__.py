@@ -1,1 +1,1 @@
-"""Routes requests to external AI providers. The only service that holds provider keys."""
+"""Sends requests to the AI service that an organization chose. It keeps no keys."""

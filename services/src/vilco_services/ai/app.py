@@ -1,36 +1,57 @@
 """AI orchestrator. Run: uvicorn --factory vilco_services.ai.app:create"""
 
-import json
-
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 
-from ..contracts import ProviderInfo, ProviderStatus, ScreenAnalysisRequest, ScreenAnalysisResponse
+from ..contracts import (
+    AiConnection,
+    ConnectionTest,
+    Contract,
+    ModelList,
+    ScreenAnalysisRequest,
+    ScreenAnalysisResponse,
+)
 from ..http import create_app, read_body, required_setting
 from .analysis import ScreenAnalyst
-from .providers import from_environment
+from .connection import list_models, open_connection, try_connection
+from .providers import Price, ProviderError
+
+
+async def read[T: Contract](request: Request, contract: type[T]) -> T:
+    """Answers without details, because the request contains a key."""
+    try:
+        return contract.model_validate_json(await read_body(request))
+    except ValidationError as error:
+        raise HTTPException(status_code=422, detail="The request does not match the contract.") from error
+
+
+def analyze(body: ScreenAnalysisRequest) -> ScreenAnalysisResponse:
+    connection = body.connection
+    try:
+        provider = open_connection(connection)
+    except ProviderError:
+        return ScreenAnalysisResponse(
+            analysis=None, failure_code="ai_rejected", retryable=False, executions=[]
+        )
+    price = Price(connection.input_price, connection.output_price)
+    return ScreenAnalyst(provider, price).analyze(body.image_png, body.observations)
 
 
 def create() -> FastAPI:
     app = create_app("Vilco AI orchestrator", required_setting("VILCO_SERVICE_KEY"))
     protected = [app.state.require_key]
-    configured = from_environment()
 
-    @app.get("/v1/provider", dependencies=protected)
-    def provider_status() -> ProviderStatus:
-        if configured is None:
-            return ProviderStatus(external=None)
-        return ProviderStatus(external=ProviderInfo(provider=configured[0].name, model=configured[0].model))
+    @app.post("/v1/models", dependencies=protected)
+    async def models(request: Request) -> ModelList:
+        return await run_in_threadpool(list_models, await read(request, AiConnection))
+
+    @app.post("/v1/connection-test", dependencies=protected)
+    async def check_connection(request: Request) -> ConnectionTest:
+        return await run_in_threadpool(try_connection, await read(request, AiConnection))
 
     @app.post("/v1/screen-analysis", dependencies=protected)
     async def analyze_screen(request: Request) -> ScreenAnalysisResponse:
-        if configured is None:
-            raise HTTPException(status_code=409, detail="No external AI provider is configured.")
-        try:
-            body = ScreenAnalysisRequest.model_validate(json.loads(await read_body(request)))
-        except (ValidationError, ValueError) as error:
-            raise HTTPException(status_code=422, detail="The request does not match the contract.") from error
-        return await run_in_threadpool(ScreenAnalyst(*configured).analyze, body.image_png, body.observations)
+        return await run_in_threadpool(analyze, await read(request, ScreenAnalysisRequest))
 
     return app

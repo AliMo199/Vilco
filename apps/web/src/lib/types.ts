@@ -93,9 +93,19 @@ export type EvidenceStatus =
   | "Unknown"
   | "Conflicted";
 
+export type AiKind = "Anthropic" | "OpenAi" | "Compatible";
+
+export interface AiConnection {
+  kind: AiKind;
+  baseUrl: string | null;
+  model: string;
+  hasKey: boolean;
+  inputPrice: number;
+  outputPrice: number;
+}
+
 export interface AnalysisOptions {
-  externalProvider: { provider: string; model: string } | null;
-  externalAllowed: boolean;
+  ai: { kind: AiKind; model: string; host: string } | null;
   maxScreensPerRun: number;
   maxCostPerRunUsd: number;
 }

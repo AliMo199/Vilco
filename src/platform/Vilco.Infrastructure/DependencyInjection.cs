@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Vilco.Application.Ai;
 using Vilco.Application.Analysis;
 using Vilco.Application.Blueprints;
 using Vilco.Application.Common;
@@ -46,6 +47,8 @@ public static class DependencyInjection
         services.AddScoped<OrganizationService>();
         services.AddScoped<ProjectService>();
         services.AddScoped<DeletionService>();
+        services.AddScoped<AiConnectionService>();
+        services.AddSingleton<ISecretProtector, SecretProtector>();
         services.AddScoped<UsageService>();
         services.AddScoped<MaintenanceService>();
         services.AddSingleton(configuration.GetSection("Quotas").Get<QuotaLimits>() ?? new QuotaLimits());
@@ -234,13 +237,16 @@ public static class DependencyInjection
             client.DefaultRequestHeaders.Add(ServiceClient.KeyHeader, key);
         });
 
-        // Up to six provider requests: two rounds of three attempts. The job's own timeout is the real limit.
-        services.AddHttpClient<IAiOrchestrator, AiOrchestratorClient>(client =>
+        // An answer and one correction. A model on a normal computer can need minutes for each.
+        services.AddHttpClient<IAiOrchestrator, AiOrchestratorClient>(client => Prepare(client, TimeSpan.FromMinutes(14)));
+        services.AddHttpClient<IAiConnectionTester, AiOrchestratorClient>(client => Prepare(client, TimeSpan.FromMinutes(7)));
+        void Prepare(HttpClient client, TimeSpan timeout)
         {
             client.BaseAddress = aiOrchestratorUrl;
-            client.Timeout = TimeSpan.FromMinutes(8);
+            client.Timeout = timeout;
             client.DefaultRequestHeaders.Add(ServiceClient.KeyHeader, key);
-        });
+        }
+
         services.AddHttpClient<IGenerationEngine, GenerationEngineClient>(client =>
         {
             client.BaseAddress = generationUrl;

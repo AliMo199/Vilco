@@ -54,18 +54,16 @@ delete it you must also delete the data.
 See [docs/operations.md](docs/operations.md) for deployment, limits, retention, backups and monitoring.
 `node scripts/check-deployment.mjs` tries the production containers on your computer.
 
-## Use an AI provider
+## Use an AI model
 
-Analysis works without one. To offer an external provider, run `node scripts/init-env.mjs`, then set these in `.env`
-and restart:
+Vilco works without one. To connect one, open **Members** of your organization, then **AI model**. You can use:
 
-```
-VILCO_AI_PROVIDER=anthropic
-VILCO_AI_API_KEY=your key
-```
+- a model on your own computer, with Ollama or LM Studio. It must be able to read pictures.
+- Anthropic, OpenAI, or any other service with OpenAI's interface, with your own API key
 
-Use `openai` for OpenAI. An organization admin must still allow the provider in the app before any screen is sent.
-Each analysis stops starting new screens once it has cost about $2 (`Analysis:MaxCostPerRunUsd`).
+For Ollama, start it with a larger context, because screens need more than its default:
+`OLLAMA_CONTEXT_LENGTH=16384`. Keys are stored encrypted. An analysis stops starting new screens once it has cost about $2
+(`Analysis:MaxCostPerRunUsd`).
 
 ## Test it
 

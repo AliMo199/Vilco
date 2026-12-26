@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Vilco.Application.Ai;
 using Vilco.Application.Common;
 using Vilco.Application.Jobs;
 using Vilco.Application.Usage;
@@ -77,6 +78,7 @@ public sealed class AnalyzeScreenHandler(
     IDesignProcessor processor,
     UsageService usage,
     IAiOrchestrator ai,
+    AiConnectionService connections,
     IModelExecutionLog executionLog,
     AnalysisArtifacts artifacts,
     AnalysisLimits limits,
@@ -84,7 +86,7 @@ public sealed class AnalyzeScreenHandler(
 {
     public string JobType => JobTypes.AnalyzeScreen;
 
-    public TimeSpan Timeout => TimeSpan.FromMinutes(9);
+    public TimeSpan Timeout => TimeSpan.FromMinutes(15);
 
     public async Task ExecuteAsync(PlatformJob job, CancellationToken cancellationToken)
     {
@@ -180,11 +182,11 @@ public sealed class AnalyzeScreenHandler(
 
     private static string DescribeFailure(string? code) => code switch
     {
-        "ai_unavailable" => "The AI provider is not responding.",
-        "ai_rejected" => "The AI provider rejected the request. Check the provider account and model.",
-        "ai_refused" => "The AI provider declined to analyze this screen.",
+        "ai_unavailable" => "The AI service is not responding.",
+        "ai_rejected" => "The AI service rejected the request. Test the connection in the settings of the organization.",
+        "ai_refused" => "The AI service declined to analyze this screen.",
         "ai_truncated" => "This screen is too complex for the configured model.",
-        _ => "The AI provider returned an unusable answer.",
+        _ => "The AI service returned an unusable answer.",
     };
 
     private async Task<ScreenAnalysis> AskProviderAsync(
@@ -196,18 +198,19 @@ public sealed class AnalyzeScreenHandler(
         ScreenObservations observations,
         CancellationToken cancellationToken)
     {
-        // Consent and the provider can change after the job was queued.
-        var consentedProvider = await database.Organizations
-            .Where(organization => organization.Id == organizationId)
-            .Select(organization => organization.ExternalAiProvider)
-            .FirstAsync(cancellationToken);
-        var current = await ai.GetProviderAsync(cancellationToken);
-        if (current is null || current.Provider != run.Provider || consentedProvider != run.Provider)
+        // The connection can change after the job was queued.
+        var connection = await database.AiConnections.AsNoTracking().FirstOrDefaultAsync(
+            candidate => candidate.OrganizationId == organizationId,
+            cancellationToken);
+        if (connection is null || connection.Revision != run.AiRevision)
         {
             throw new PermanentJobException(
-                "consent_missing",
-                "Permission to use this AI provider is missing or was withdrawn.");
+                "ai_connection_changed",
+                "The AI service was changed or removed after this analysis started. Start a new one.");
         }
+
+        var data = connections.Open(connection)
+            ?? throw new PermanentJobException("ai_key_unreadable", "An admin must enter the API key of the AI service again.");
 
         var spent = await database.ModelExecutions
             .Where(execution => execution.RunId == run.Id)
@@ -226,7 +229,7 @@ public sealed class AnalyzeScreenHandler(
             throw new PermanentJobException("budget_exceeded", exceeded.Message);
         }
 
-        var result = await ai.AnalyzeScreenAsync(image, observations, cancellationToken);
+        var result = await ai.AnalyzeScreenAsync(data, image, observations, cancellationToken);
         var now = clock.GetUtcNow().UtcDateTime;
         await executionLog.RecordAsync(
             [.. result.Executions.Select(execution => new ModelExecution

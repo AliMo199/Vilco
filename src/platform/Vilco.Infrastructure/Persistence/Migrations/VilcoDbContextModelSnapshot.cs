@@ -16,7 +16,7 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226040459_ProductionHardening";
+    public override string LastMigrationId => "20261226050228_AiConnections";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -142,6 +142,9 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Vilco.Domain.Analysis.DesignAnalysisRun", b =>
             {
                 b.Property<Guid>("Id")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("AiRevision")
                     .HasColumnType("uniqueidentifier");
 
                 b.Property<DateTime?>("CompletedAtUtc")
@@ -1173,6 +1176,57 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("UsageRecords");
             });
 
+        modelBuilder.Entity("Vilco.Domain.Organizations.AiConnection", b =>
+            {
+                b.Property<Guid>("OrganizationId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("BaseUrl")
+                    .HasMaxLength(300)
+                    .HasColumnType("nvarchar(300)");
+
+                b.Property<Guid>("ConfiguredByUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<decimal>("InputPrice")
+                    .HasPrecision(10, 4)
+                    .HasColumnType("decimal(10,4)");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<string>("Model")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<decimal>("OutputPrice")
+                    .HasPrecision(10, 4)
+                    .HasColumnType("decimal(10,4)");
+
+                b.Property<string>("ProtectedKey")
+                    .HasMaxLength(4000)
+                    .HasColumnType("nvarchar(4000)");
+
+                b.Property<Guid>("Revision")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<byte[]>("RowVersion")
+                    .IsConcurrencyToken()
+                    .IsRequired()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("rowversion");
+
+                b.Property<DateTime>("UpdatedAtUtc")
+                    .HasColumnType("datetime2");
+
+                b.HasKey("OrganizationId");
+
+                b.ToTable("AiConnections");
+            });
+
         modelBuilder.Entity("Vilco.Domain.Organizations.Organization", b =>
             {
                 b.Property<Guid>("Id")
@@ -1186,16 +1240,6 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateTime?>("DeletedAtUtc")
                     .HasColumnType("datetime2");
-
-                b.Property<DateTime?>("ExternalAiConsentAtUtc")
-                    .HasColumnType("datetime2");
-
-                b.Property<Guid?>("ExternalAiConsentByUserId")
-                    .HasColumnType("uniqueidentifier");
-
-                b.Property<string>("ExternalAiProvider")
-                    .HasMaxLength(40)
-                    .HasColumnType("nvarchar(40)");
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -1765,6 +1809,15 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("ProjectId")
                     .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Vilco.Domain.Organizations.AiConnection", b =>
+            {
+                b.HasOne("Vilco.Domain.Organizations.Organization", null)
+                    .WithMany()
+                    .HasForeignKey("OrganizationId")
+                    .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 

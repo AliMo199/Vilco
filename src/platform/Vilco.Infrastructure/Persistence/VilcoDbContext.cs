@@ -22,6 +22,8 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
 {
     public DbSet<Organization> Organizations => Set<Organization>();
 
+    public DbSet<AiConnection> AiConnections => Set<AiConnection>();
+
     public DbSet<Project> Projects => Set<Project>();
 
     public DbSet<DesignAsset> DesignAssets => Set<DesignAsset>();
@@ -73,6 +75,7 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
         // SQL Server drops DateTimeKind, so restore UTC on every read.
         configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
         configurationBuilder.Properties<OrganizationRole>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<AiProviderKind>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<ProjectStatus>().HaveConversion<string>().HaveMaxLength(30);
         configurationBuilder.Properties<GenerationScope>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<AssetProcessingStatus>().HaveConversion<string>().HaveMaxLength(20);
@@ -112,7 +115,6 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
         {
             organization.Property(entity => entity.Id).ValueGeneratedNever();
             organization.Property(entity => entity.Name).HasMaxLength(Organization.NameMaxLength);
-            organization.Property(entity => entity.ExternalAiProvider).HasMaxLength(40);
             organization.Property(entity => entity.RowVersion).IsRowVersion();
             organization.HasQueryFilter(entity => entity.DeletedAtUtc == null);
             organization.HasMany(entity => entity.Members)
@@ -134,6 +136,21 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
                 .WithMany()
                 .HasForeignKey(entity => entity.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<AiConnection>(connection =>
+        {
+            connection.HasKey(entity => entity.OrganizationId);
+            connection.Property(entity => entity.Model).HasMaxLength(AiConnection.ModelMaxLength);
+            connection.Property(entity => entity.BaseUrl).HasMaxLength(AiConnection.BaseUrlMaxLength);
+            connection.Property(entity => entity.ProtectedKey).HasMaxLength(4000);
+            connection.Property(entity => entity.InputPrice).HasPrecision(10, 4);
+            connection.Property(entity => entity.OutputPrice).HasPrecision(10, 4);
+            connection.Property(entity => entity.RowVersion).IsRowVersion();
+            connection.HasOne<Organization>()
+                .WithMany()
+                .HasForeignKey(entity => entity.OrganizationId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Project>(project =>

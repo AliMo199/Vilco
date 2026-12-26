@@ -21,7 +21,7 @@ const project = {
 };
 const emptyPage = { items: [], pageNumber: 1, pageSize: 20, totalCount: 0 };
 
-const localOnly = { externalProvider: null, externalAllowed: false, maxScreensPerRun: 30, maxCostPerRunUsd: 2 };
+const localOnly = { ai: null, maxScreensPerRun: 30, maxCostPerRunUsd: 2 };
 
 type Handler = { status?: number; body?: unknown };
 
@@ -138,22 +138,57 @@ describe("App", () => {
     expect(headers.every((header) => header["X-Vilco-Client"] === "web")).toBe(true);
   });
 
-  it("keeps screens inside Vilco until an admin allows the provider", async () => {
-    const withProvider = { ...localOnly, externalProvider: { provider: "openai", model: "test-model" } };
+  it("says where screens go before an analysis with AI starts", async () => {
+    const connected = { ...localOnly, ai: { kind: "Compatible", model: "llava", host: "localhost:11434" } };
     const fetchMock = mockApi({
       ...signedInRoutes("Member"),
-      "GET /projects/p1/analysis-options": { body: withProvider },
+      "GET /projects/p1/analysis-options": { body: connected },
+      "POST /projects/p1/analysis": { status: 202, body: {} },
     });
     open("/projects/p1");
+    await userEvent.click(await screen.findByLabelText(/With llava at localhost:11434/));
+    expect(screen.getByText(/are sent to localhost:11434/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Change the AI model" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Analyze designs" }));
+    const call = fetchMock.mock.calls.find(([url, init]) => url.endsWith("/analysis") && init.method === "POST");
+    expect(call?.[1].body).toBe(JSON.stringify({ mode: "External" }));
+  });
 
-    await userEvent.click(await screen.findByRole("radio", { name: /With OpenAI/ }));
-    expect(screen.getByText(/would be sent to OpenAI/)).toBeTruthy();
-    expect(screen.getByText("Ask an organization admin to allow this.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Allow sending/ })).toBeNull();
-    const start = screen.getByRole("button", { name: "Analyze designs" });
-    expect(start.hasAttribute("disabled")).toBe(true);
-    await userEvent.click(start);
-    expect(fetchMock.mock.calls.some(([, init]) => init.method === "POST")).toBe(false);
+  it("connects a local model and explains a failed test", async () => {
+    const connection = {
+      kind: "Compatible",
+      baseUrl: "http://localhost:11434/v1",
+      model: "text-only",
+      hasKey: false,
+      inputPrice: 0,
+      outputPrice: 0,
+    };
+    let saved = false;
+    const fetchMock = mockApi({
+      ...signedInRoutes("Admin"),
+      "GET /organizations/o1/ai-connection": () => ({ body: { connection: saved ? connection : null } }),
+      "POST /organizations/o1/ai-connection/models": { body: { models: ["text-only", "llava"], problem: null } },
+      "PUT /organizations/o1/ai-connection": () => {
+        saved = true;
+        return { body: { connection } };
+      },
+      "POST /organizations/o1/ai-connection/test": { body: { works: false, problem: "It cannot read pictures." } },
+    });
+    open("/organizations/o1/ai");
+    await userEvent.click(await screen.findByRole("button", { name: "Find models" }));
+    await userEvent.click(await screen.findByRole("button", { name: "text-only" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save and test" }));
+    expect(await screen.findByText(/the test failed. It cannot read pictures/)).toBeTruthy();
+    const call = fetchMock.mock.calls.find(([, init]) => init.method === "PUT");
+    expect(JSON.parse(call?.[1].body as string)).toEqual({
+      kind: "Compatible",
+      baseUrl: "http://localhost:11434/v1",
+      apiKey: null,
+      model: "text-only",
+      inputPrice: null,
+      outputPrice: null,
+    });
+    expect(await screen.findByRole("button", { name: "Remove text-only" })).toBeTruthy();
   });
 
   const generation = {
