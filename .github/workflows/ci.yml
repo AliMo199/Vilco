@@ -85,6 +85,9 @@ jobs:
           npm run e2e
       - name: Backup and restore
         run: |
+          password="$(grep '^VILCO_SQL_PASSWORD=' .env | cut -d= -f2)"
+          export ConnectionStrings__Vilco="Server=127.0.0.1,14330;Database=Vilco;User ID=sa;Password=${password};TrustServerCertificate=true"
+          dotnet ef database update --no-build -p src/platform/Vilco.Infrastructure -s src/platform/Vilco.Infrastructure
           node scripts/backup.mjs create backup
           node scripts/backup.mjs verify backup
           rm -rf backup

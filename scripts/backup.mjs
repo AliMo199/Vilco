@@ -161,7 +161,9 @@ async function verify(folder) {
       `SELECT StorageKey, Sha256 FROM DesignAssets WHERE DeletedAtUtc IS NULL
        UNION ALL SELECT ArchiveKey, ArchiveSha256 FROM GenerationJobs WHERE ArchiveKey IS NOT NULL
        UNION ALL SELECT v.StorageKey, '-' FROM DesignAssetVariants v JOIN DesignAssets a ON a.Id = v.AssetId WHERE a.DeletedAtUtc IS NULL
-       UNION ALL SELECT StorageKey, '-' FROM BlueprintVersions;`,
+       UNION ALL SELECT StorageKey, '-' FROM BlueprintVersions
+       UNION ALL SELECT ArchiveKey, ArchiveSha256 FROM CodeVersions
+       UNION ALL SELECT PatchKey, '-' FROM CodeChanges WHERE PatchKey IS NOT NULL;`,
       database,
     );
     const problems = [];
