@@ -42,7 +42,7 @@ container control of the host. Whoever holds its service key can start sandboxes
 ## Pages are shown as pictures
 
 There is no live preview. Showing untrusted pages interactively needs a separate domain and gateway, and sharing
-previews needs the owner's approval according to the pack.
+previews needs the owner's approval.
 
 ## Downloads
 

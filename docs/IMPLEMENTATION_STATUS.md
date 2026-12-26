@@ -7,13 +7,6 @@ Last updated: 2026-12-26
 M0 to M7 meet their exit criteria on a developer machine, with the gaps listed below. M8 has begun with changes to existing
 code. Vilco has not been deployed to a real server yet.
 
-## Repository inspection
-
-- [x] Repository inspected: it held only the engineering pack, with no code, Git history or tests.
-- [x] Existing work preserved: the pack is unchanged except for a pointer to this file.
-- [x] Baseline recorded: there was nothing to build or test.
-- [x] Every pack document and the Blueprint schema read.
-
 ## Milestones
 
 | Milestone | Status | Evidence |
@@ -140,7 +133,7 @@ Smaller gaps:
 
 ## Decisions
 
-See [adr](adr). Two differ from the pack:
+See [adr](adr). Two differ from the original plan:
 
 - MinIO's public images were withdrawn in 2026, so a pinned Chainguard build is used ([0004](adr/0004-local-object-storage.md)).
 - The API calls the Python services over HTTP instead of through RabbitMQ ([0006](adr/0006-design-analysis.md)).

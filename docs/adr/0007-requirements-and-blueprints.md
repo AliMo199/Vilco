@@ -21,7 +21,7 @@ the review and answers, so the server ignores attempts to change it. Rebuilding 
 
 ## Validation
 
-`contracts/blueprint/1.0.0/blueprint.schema.json` is an unchanged copy of the pack's schema. Its `dataModel`, `api`,
+`contracts/blueprint/1.0.0/blueprint.schema.json` is the schema of version 1.0.0. Its `dataModel`, `api`,
 `architecture` and `quality` sections are open objects, so typed parsing and semantic rules define their shape. Errors
 block approval, including unanswered questions. Warnings do not.
 

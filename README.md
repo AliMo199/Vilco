@@ -5,6 +5,8 @@ Today it goes from uploaded screens to a tested application as a ZIP: React, ASP
 change existing code that you upload, with your review of every line. See
 [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for what works and what does not yet.
 
+![A generated application next to its design](docs/images/generated-application.png)
+
 ## Layout
 
 | Path | Contents |
@@ -16,7 +18,6 @@ change existing code that you upload, with your review of every line. See
 | `contracts` | Versioned schemas shared between components |
 | `deploy` | Production containers |
 | `docs` | Status and architecture decisions |
-| `Vilco_AI_Engineering_Pack` | Product specification |
 
 ## Run it
 
