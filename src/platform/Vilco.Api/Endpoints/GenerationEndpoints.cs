@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Vilco.Application.Common;
 using Vilco.Application.Generation;
 
 namespace Vilco.Api.Endpoints;
@@ -45,7 +46,19 @@ public static class GenerationEndpoints
             Guid captureId,
             GenerationService service,
             CancellationToken token) =>
-            TypedResults.Ok(await service.CreateCaptureLinkAsync(generationId, captureId, token)))
+            TypedResults.Ok(await service.CreateCaptureLinkAsync(generationId, captureId, ContentKind.Capture, token)))
             .WithName("CreateCaptureLink");
+        single.MapPost("/captures/{captureId:guid}/difference-link", async (
+            Guid generationId,
+            Guid captureId,
+            GenerationService service,
+            CancellationToken token) =>
+            TypedResults.Ok(await service.CreateCaptureLinkAsync(generationId, captureId, ContentKind.Difference, token)))
+            .WithName("CreateDifferenceLink");
+        single.MapPost("/repair", async (Guid generationId, GenerationService service, CancellationToken token) =>
+        {
+            var created = await service.StartRepairAsync(generationId, token);
+            return TypedResults.Accepted($"/api/v1/generation-jobs/{created.Id}", created);
+        }).WithName("StartRepair");
     }
 }

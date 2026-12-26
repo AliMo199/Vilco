@@ -44,8 +44,11 @@ public sealed class GenerationFlowTests : IAsyncLifetime
         Assert.Equal("ExportReady", await StatusAsync(user, project));
         var checks = detail["report"]!["checks"]!.AsArray().ToDictionary(check => Text(check!, "name"), check => Text(check!, "status"));
         Assert.Equal("passed", checks["build"]);
-        Assert.Equal("not_run", checks["dependency_scan"]);
-        Assert.Equal("not_run", checks["visual_comparison"]);
+        Assert.Equal("passed", checks["dependency_scan"]);
+        Assert.Equal("warning", checks["visual_comparison"]);
+        var screen = Assert.Single(detail["report"]!["screens"]!.AsArray())!;
+        Assert.Equal(0.6, screen["similarity"]!.GetValue<double>());
+        Assert.Equal("position", Text(screen["differences"]![0]!, "kind"));
 
         var link = await user.SendAsync(HttpMethod.Post, $"{job}/archive-link");
         var response = await _platform.CreateAnonymous().Client.GetAsync(Text(link.Json!, "url"), Token);
@@ -54,17 +57,151 @@ public sealed class GenerationFlowTests : IAsyncLifetime
         Assert.Equal(Text(detail["generation"]!, "archiveSha256"), ProjectArchive.Hash(content));
         using var archive = new ZipArchive(new MemoryStream(content));
         Assert.Equal(
-            ["README.md", "src/main.tsx", "vilco/blueprint.json", "vilco/manifest.json", "vilco/quality-report.json"],
+            ["README.md", "package-lock.json", "src/main.tsx", "vilco/blueprint.json", "vilco/manifest.json", "vilco/quality-report.json"],
             archive.Entries.Select(entry => entry.FullName).Order(StringComparer.Ordinal));
 
         var capture = Assert.Single(detail["captures"]!.AsArray())!;
         var picture = await user.SendAsync(HttpMethod.Post, $"{job}/captures/{capture["id"]}/link");
         Assert.Equal(200, (await _platform.CreateAnonymous().SendAsync(HttpMethod.Get, Text(picture.Json!, "url"))).Status);
 
+        var difference = await user.SendAsync(HttpMethod.Post, $"{job}/captures/{capture["id"]}/difference-link");
+        Assert.Equal(200, (await _platform.CreateAnonymous().SendAsync(HttpMethod.Get, Text(difference.Json!, "url"))).Status);
+
         // The same project can be generated again.
         await StartAsync(user, project, version);
         await _platform.DrainJobsAsync();
         Assert.Equal("ExportReady", await StatusAsync(user, project));
+    }
+
+    [Fact]
+    public async Task Repair_creates_a_better_version_and_keeps_the_original()
+    {
+        var (user, project, version) = await CreateApprovedAsync();
+        var original = await StartAsync(user, project, version);
+        await _platform.DrainJobsAsync();
+        Assert.True((await GetAsync(user, original))["repair"]!["isAvailable"]!.GetValue<bool>());
+
+        var repair = await RepairAsync(user, original);
+        Assert.Equal("Repairing", await StatusAsync(user, project));
+        Assert.Equal("repair_unavailable", (await user.SendAsync(HttpMethod.Post, $"{original}/repair")).Code);
+        await _platform.DrainJobsAsync();
+
+        var improved = await GetAsync(user, repair);
+        Assert.Equal(("Succeeded", "Improved"), (Text(improved["generation"]!, "status"), Text(improved["generation"]!, "repairOutcome")));
+        Assert.Equal("improved", Text(improved["report"]!["repair"]!, "outcome"));
+        Assert.Equal(0.9, improved["generation"]!["visualScore"]!.GetValue<double>());
+        Assert.False(improved["repair"]!["isAvailable"]!.GetValue<bool>());
+        var before = await GetAsync(user, original);
+        Assert.Equal(Text(improved["generation"]!, "id"), Text(before, "betterVersionId"));
+        Assert.Equal("repair_unavailable", (await user.SendAsync(HttpMethod.Post, $"{original}/repair")).Code);
+        Assert.Equal("ExportReady", await StatusAsync(user, project));
+        Assert.Equal(200, (await user.SendAsync(HttpMethod.Post, $"{original}/archive-link")).Status);
+        Assert.Equal(200, (await user.SendAsync(HttpMethod.Post, $"{repair}/archive-link")).Status);
+    }
+
+    [Fact]
+    public async Task Repair_that_does_not_help_points_back_to_the_original()
+    {
+        var (user, project, version) = await CreateApprovedAsync();
+        Services.Compare = shifts => FakeAnalysisServices.Comparison(shifts.Count == 0 ? 0.6 : 0.5) with
+        {
+            Measurements = [new("any", 0, -40, 1)],
+        };
+        var original = await StartAsync(user, project, version);
+        await _platform.DrainJobsAsync();
+        var repair = await RepairAsync(user, original);
+        await _platform.DrainJobsAsync();
+
+        var detail = await GetAsync(user, repair);
+        Assert.Equal("NotImproved", Text(detail["generation"]!, "repairOutcome"));
+        Assert.EndsWith(Text(detail, "betterVersionId"), original, StringComparison.Ordinal);
+        Assert.Equal("repair_unavailable", (await user.SendAsync(HttpMethod.Post, $"{repair}/repair")).Code);
+    }
+
+    [Fact]
+    public async Task Repairs_stop_after_two_attempts_and_a_failure_keeps_the_original()
+    {
+        var (user, project, version) = await CreateApprovedAsync();
+        var original = await StartAsync(user, project, version);
+        await _platform.DrainJobsAsync();
+
+        // A cancelled attempt does not count.
+        var cancelled = await RepairAsync(user, original);
+        Assert.Equal(204, (await user.SendAsync(HttpMethod.Post, $"{cancelled}/cancel")).Status);
+        await _platform.DrainJobsAsync();
+        Assert.Equal("ExportReady", await StatusAsync(user, project));
+
+        Services.ChangeBuild = _ => new BuildResult([], [], [], "sandbox_timeout", "The build was stopped.");
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            var repair = await RepairAsync(user, original);
+            await _platform.DrainJobsAsync();
+            var failed = (await GetAsync(user, repair))["generation"]!;
+            Assert.Equal(("Failed", attempt), (Text(failed, "status"), failed["repairAttempt"]!.GetValue<int>()));
+            Assert.Equal("ExportReady", await StatusAsync(user, project));
+        }
+
+        Assert.Equal("repair_unavailable", (await user.SendAsync(HttpMethod.Post, $"{original}/repair")).Code);
+        Assert.Equal(200, (await user.SendAsync(HttpMethod.Post, $"{original}/archive-link")).Status);
+    }
+
+    [Fact]
+    public async Task Parallel_repair_requests_start_one_repair()
+    {
+        var (user, project, version) = await CreateApprovedAsync();
+        var original = await StartAsync(user, project, version);
+        await _platform.DrainJobsAsync();
+        var results = await Task.WhenAll(
+            Enumerable.Range(0, 4).Select(_ => user.SendAsync(HttpMethod.Post, $"{original}/repair")));
+        Assert.Single(results, result => result.Status == 202);
+        Assert.All(results.Where(result => result.Status != 202), result => Assert.Equal(409, result.Status));
+        await _platform.DrainJobsAsync();
+    }
+
+    [Fact]
+    public async Task Inspection_problems_are_reported_and_never_block_the_download()
+    {
+        var (user, project, version) = await CreateApprovedAsync();
+        Services.Compare = _ => throw new HttpRequestException("processor stopped");
+        Services.Scan = () => throw new HttpRequestException("no network");
+        var job = await StartAsync(user, project, version);
+        for (var round = 0; round < 3; round++)
+        {
+            await _platform.WithDatabaseAsync(database => database.Jobs
+                .Where(item => item.Status == JobStatus.Queued)
+                .ExecuteUpdateAsync(update => update.SetProperty(item => item.AvailableAtUtc, item => item.CreatedAtUtc), Token));
+            await _platform.DrainJobsAsync();
+        }
+
+        var detail = await GetAsync(user, job);
+        Assert.Equal("Succeeded", Text(detail["generation"]!, "status"));
+        Assert.Equal(("not_run", "not_run"), (Check(detail, "visual_comparison"), Check(detail, "dependency_scan")));
+        Assert.False(detail["repair"]!["isAvailable"]!.GetValue<bool>());
+        Assert.Equal(1, Services.BuildCalls);
+
+        Services.Compare = null;
+        Services.Scan = () => [new(new("npm", "left-pad", "1.0.0", true), "GHSA-1", "high", "Bad <b>padding</b>")];
+        var second = await GetAsync(user, await FinishAsync(user, project, version));
+        Assert.Equal("warning", Check(second, "dependency_scan"));
+        Services.Scan = () => null;
+        Assert.Equal("not_run", Check(await GetAsync(user, await FinishAsync(user, project, version)), "dependency_scan"));
+    }
+
+    [Fact]
+    public async Task Deleting_a_design_removes_the_pictures_that_show_it()
+    {
+        var (user, project, version) = await CreateApprovedAsync();
+        var job = await FinishAsync(user, project, version);
+        var capture = (await GetAsync(user, job))["captures"]![0]!;
+        var link = await user.SendAsync(HttpMethod.Post, $"{job}/captures/{capture["id"]}/difference-link");
+        Assert.Equal(204, (await user.SendAsync(HttpMethod.Delete, $"/api/v1/projects/{project}/design-assets/{capture["assetId"]}")).Status);
+        await _platform.DrainJobsAsync();
+
+        Assert.Equal(404, (await user.SendAsync(HttpMethod.Post, $"{job}/captures/{capture["id"]}/difference-link")).Status);
+        Assert.Equal(404, (await _platform.CreateAnonymous().SendAsync(HttpMethod.Get, Text(link.Json!, "url"))).Status);
+        Assert.DoesNotContain(
+            Directory.GetFiles(_platform.ObjectDirectory, "*-difference.png", SearchOption.AllDirectories),
+            path => path.Contains(project.ToString("N"), StringComparison.Ordinal));
     }
 
     [Theory]
@@ -185,6 +322,8 @@ public sealed class GenerationFlowTests : IAsyncLifetime
             (HttpMethod.Get, $"/api/v1/projects/{project}/generation-jobs", 200),
             (HttpMethod.Post, $"{job}/archive-link", 200),
             (HttpMethod.Post, $"{job}/captures/{capture}/link", 200),
+            (HttpMethod.Post, $"{job}/captures/{capture}/difference-link", 200),
+            (HttpMethod.Post, $"{job}/repair", 403),
             (HttpMethod.Post, $"{job}/cancel", 403),
         ];
         foreach (var (method, url, viewerStatus) in requests)
@@ -198,6 +337,7 @@ public sealed class GenerationFlowTests : IAsyncLifetime
         Assert.Equal(404, (await TryStartAsync(outsider, otherProject, version)).Status);
         var ownJob = await StartAsync(outsider, otherProject, otherVersion);
         Assert.Equal(404, (await outsider.SendAsync(HttpMethod.Post, $"{ownJob}/captures/{capture}/link")).Status);
+        Assert.Equal(404, (await outsider.SendAsync(HttpMethod.Post, $"{ownJob}/captures/{capture}/difference-link")).Status);
         await _platform.DrainJobsAsync();
     }
 
@@ -217,6 +357,23 @@ public sealed class GenerationFlowTests : IAsyncLifetime
         var result = await TryStartAsync(user, project, version);
         Assert.True(result.Status == 202, $"returned {result.Status}: {result.Json}");
         return $"/api/v1/generation-jobs/{result.Json!["id"]}";
+    }
+
+    private static string Check(JsonNode detail, string name) =>
+        Text(detail["report"]!["checks"]!.AsArray().Single(check => Text(check!, "name") == name)!, "status");
+
+    private static async Task<string> RepairAsync(TestUser user, string generation)
+    {
+        var result = await user.SendAsync(HttpMethod.Post, $"{generation}/repair");
+        Assert.True(result.Status == 202, $"returned {result.Status}: {result.Json}");
+        return $"/api/v1/generation-jobs/{result.Json!["id"]}";
+    }
+
+    private async Task<string> FinishAsync(TestUser user, Guid project, string version)
+    {
+        var job = await StartAsync(user, project, version);
+        await _platform.DrainJobsAsync();
+        return job;
     }
 
     private async Task<(TestUser User, Guid Project, string Version)> CreateApprovedAsync()

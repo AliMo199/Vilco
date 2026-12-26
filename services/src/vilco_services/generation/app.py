@@ -1,10 +1,11 @@
 """Generation engine. Run: uvicorn --factory vilco_services.generation.app:create"""
 
 import json
+from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 
 from ..contracts import Contract
 from ..http import create_app, read_body, required_setting
@@ -14,6 +15,14 @@ from .layout import pixel_scale
 
 WEB_CHECKS = ["typecheck", "lint", "test", "build", "pages"]
 BACKEND_CHECKS = ["backend_build", "migrations", "backend_format", "backend_test"]
+
+
+class GenerationRequest(Contract):
+    blueprint: Blueprint
+    # How far elements must move down, in CSS pixels, according to earlier comparisons with the design.
+    shifts: Annotated[
+        dict[str, Annotated[int, Field(ge=-4000, le=4000)]], Field(max_length=2000, default_factory=dict)
+    ]
 
 
 class GeneratedFile(Contract):
@@ -104,7 +113,7 @@ def find_flows(document: Blueprint) -> list[Flow]:
     return flows
 
 
-def generate(document: Blueprint) -> GenerationResult:
+def generate(document: Blueprint, shifts: dict[str, int] | None = None) -> GenerationResult:
     scope = document.target.scope
     pages = []
     for screen in document.screens if scope != "backend" else []:
@@ -120,11 +129,15 @@ def generate(document: Blueprint) -> GenerationResult:
         )
     accounts = None
     if scope == "ui":
-        adapter, version, output = react.ADAPTER_ID, react.ADAPTER_VERSION, react.generate(document)
+        adapter, version, output = (
+            react.ADAPTER_ID,
+            react.ADAPTER_VERSION,
+            react.generate(document, shifts=shifts),
+        )
         checks = WEB_CHECKS
     else:
         adapter = fullstack.ADAPTER_ID if scope == "fullstack" else fullstack.BACKEND_ADAPTER_ID
-        version, output = fullstack.ADAPTER_VERSION, fullstack.generate(document)
+        version, output = fullstack.ADAPTER_VERSION, fullstack.generate(document, shifts)
         checks = [*(WEB_CHECKS if scope == "fullstack" else []), *BACKEND_CHECKS, "integration"]
         if scope == "fullstack" and aspnetcore.needs_accounts(document):
             found = react.find_account_pages(document)
@@ -150,11 +163,12 @@ def create() -> FastAPI:
     @app.post("/v1/generate", dependencies=[app.state.require_key])
     async def generate_project(request: Request) -> GenerationResult:
         try:
-            document = Blueprint.model_validate(json.loads(await read_body(request)))
+            body = GenerationRequest.model_validate(json.loads(await read_body(request)))
         except (ValidationError, ValueError) as error:
             raise HTTPException(
                 status_code=422, detail="The Blueprint is not supported by this generator."
             ) from error
+        document = body.blueprint
         scope = document.target.scope
         if (scope != "backend" and not document.screens) or (
             scope == "backend" and not document.data_model.entities
@@ -162,6 +176,6 @@ def create() -> FastAPI:
             raise HTTPException(
                 status_code=422, detail="The Blueprint has nothing to generate for its scope."
             )
-        return await run_in_threadpool(generate, document)
+        return await run_in_threadpool(generate, document, body.shifts)
 
     return app

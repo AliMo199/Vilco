@@ -120,10 +120,10 @@ def test_service_rejects_values_that_are_written_unescaped(
     client = TestClient(generation_app.create())
     headers = {"X-Vilco-Service-Key": "test-key"}
     document = create_blueprint()
-    assert client.post("/v1/generate", headers=headers, json=document).status_code == 200
-    assert client.post("/v1/generate", json=document).status_code == 401
+    assert client.post("/v1/generate", headers=headers, json={"blueprint": document}).status_code == 200
+    assert client.post("/v1/generate", json={"blueprint": document}).status_code == 401
     change(document)
-    assert client.post("/v1/generate", headers=headers, json=document).status_code == 422
+    assert client.post("/v1/generate", headers=headers, json={"blueprint": document}).status_code == 422
 
 
 def test_names_in_any_script_give_usable_files() -> None:
@@ -139,3 +139,30 @@ def test_phone_screens_use_css_pixels() -> None:
     document["screens"][0]["viewport"] = {"width": 1170, "height": 2532}
     result = generate(Blueprint.model_validate(document))
     assert (result.pages[0].width, result.pages[0].height) == (390, 844)
+
+
+def test_shifts_change_only_the_space_above_elements() -> None:
+    document = Blueprint.model_validate(create_blueprint())
+    plain = {file.path: file.content for file in generate(document).files}
+    assert plain == {file.path: file.content for file in generate(document, {}).files}
+    fields = [
+        item
+        for item in document.components
+        if item.type == "input" and item.id in document.screens[0].components
+    ]
+    shifted = {file.path: file.content for file in generate(document, {fields[0].id: 40}).files}
+    assert {path for path in plain if plain[path] != shifted[path]} == {PAGE}
+    spacing = re.compile(r"\b[mp][tb]-\d+ ?")
+    assert spacing.sub("", plain[PAGE]) == spacing.sub("", shifted[PAGE])
+
+
+def test_service_rejects_extreme_shifts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VILCO_SERVICE_KEY", "test-key")
+    client = TestClient(generation_app.create())
+    for shift, status in ((40, 200), (90_000, 422), ("40; color: red", 422)):
+        response = client.post(
+            "/v1/generate",
+            headers={"X-Vilco-Service-Key": "test-key"},
+            json={"blueprint": create_blueprint(), "shifts": {"any": shift}},
+        )
+        assert response.status_code == status

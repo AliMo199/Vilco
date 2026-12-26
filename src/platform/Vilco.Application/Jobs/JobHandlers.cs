@@ -16,6 +16,7 @@ public static class JobTypes
     public const string FinalizeAnalysis = "analysis.finalize";
     public const string WriteFiles = "generation.write";
     public const string BuildProject = "generation.build";
+    public const string InspectProject = "generation.inspect";
     public const string PackageProject = "generation.package";
 }
 
@@ -189,9 +190,15 @@ public sealed class PurgeAssetHandler(IVilcoDbContext database, IObjectStorage s
             .Where(link => screenIds.Contains(link.FromScreenId) || screenIds.Contains(link.ToScreenId))
             .ToListAsync(cancellationToken);
 
+        // Pictures that mark differences show outlines of the design.
+        var comparisons = await database.GenerationCaptures
+            .Where(capture => capture.AssetId == asset.Id && capture.DifferenceKey != null)
+            .ToListAsync(cancellationToken);
+
         string[] keys =
         [
             asset.StorageKey,
+            .. comparisons.Select(capture => capture.DifferenceKey!),
             .. variants.Select(variant => variant.StorageKey),
             .. runIds.Select(runId => AnalysisArtifacts.CrossScreenKey(organizationId, asset.ProjectId, runId)),
 
@@ -207,6 +214,7 @@ public sealed class PurgeAssetHandler(IVilcoDbContext database, IObjectStorage s
             await storage.DeleteAsync(key, cancellationToken);
         }
 
+        comparisons.ForEach(capture => capture.RemoveDifference());
         database.ScreenLinks.RemoveRange(links);
         database.AnalysisArtifacts.RemoveRange(artifacts);
         database.DesignScreens.RemoveRange(screens);

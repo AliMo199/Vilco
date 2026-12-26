@@ -151,6 +151,7 @@ public sealed class PlatformFixture : WebApplicationFactory<Program>, IAsyncLife
             services.AddSingleton<IAiOrchestrator>(Analysis);
             services.AddSingleton<IGenerationEngine>(Analysis);
             services.AddSingleton<IExecutionService>(Analysis);
+            services.AddSingleton<IDependencyScanner>(Analysis);
         });
     }
 }

@@ -109,6 +109,15 @@ public sealed class ExternalServiceTests
             Token);
         Assert.Contains(comparison.Tokens, token => token is { Name: "accent", Value: "#1f4fd8" });
 
+        var page = await processor.ComparePageAsync(
+            image.NormalizedPng,
+            image.NormalizedPng,
+            400,
+            [new ExpectedElement("box", "card", "Box", null, new(0.25, 1 / 3.0, 0.5, 1 / 6.0))],
+            Token);
+        Assert.Equal((1.0, 1, 1), (page.Similarity, page.FoundCount, page.ExpectedCount));
+        Assert.Equal("image/png", ImageInspector.Inspect(new MemoryStream(page.DifferencePng))!.MediaType);
+
         // A valid header with no image behind it.
         await Assert.ThrowsAsync<UndecodableImageException>(
             () => processor.NormalizeAsync(new MemoryStream(Samples.Png()), Token));

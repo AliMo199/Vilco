@@ -28,6 +28,10 @@ internal static class GenerationModel
                 .WithMany()
                 .HasForeignKey(entity => entity.ProjectId)
                 .OnDelete(DeleteBehavior.Restrict);
+            generation.HasOne<ProjectGeneration>()
+                .WithMany()
+                .HasForeignKey(entity => entity.RepairOfId)
+                .OnDelete(DeleteBehavior.Restrict);
             generation.HasOne<BlueprintVersion>()
                 .WithMany()
                 .HasForeignKey(entity => entity.BlueprintVersionId)
@@ -51,10 +55,25 @@ internal static class GenerationModel
             capture.Property(entity => entity.Id).ValueGeneratedNever();
             capture.Property(entity => entity.ScreenName).HasMaxLength(DesignScreen.NameMaxLength);
             capture.Property(entity => entity.StorageKey).HasMaxLength(320);
+            capture.Property(entity => entity.DifferenceKey).HasMaxLength(320);
             capture.HasIndex(entity => new { entity.GenerationId, entity.Position }).IsUnique();
+            capture.HasIndex(entity => entity.AssetId);
             capture.HasOne<ProjectGeneration>()
                 .WithMany()
                 .HasForeignKey(entity => entity.GenerationId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<QualityIssue>(issue =>
+        {
+            issue.Property(entity => entity.Id).ValueGeneratedNever();
+            issue.Property(entity => entity.Kind).HasMaxLength(20);
+            issue.Property(entity => entity.ElementName).HasMaxLength(DesignElement.NameMaxLength);
+            issue.Property(entity => entity.Message).HasMaxLength(200);
+            issue.HasIndex(entity => new { entity.CaptureId, entity.Position }).IsUnique();
+            issue.HasOne<GenerationCapture>()
+                .WithMany()
+                .HasForeignKey(entity => entity.CaptureId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

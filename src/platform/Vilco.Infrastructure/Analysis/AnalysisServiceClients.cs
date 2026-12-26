@@ -39,6 +39,23 @@ public sealed class DesignProcessorClient(HttpClient client) : IDesignProcessor
         return await ServiceClient.ReadAsync<CrossScreenAnalysis>(response, cancellationToken);
     }
 
+    public async Task<PageComparison> ComparePageAsync(
+        byte[] designPng,
+        byte[] pagePng,
+        int pageWidth,
+        IReadOnlyList<ExpectedElement> elements,
+        CancellationToken cancellationToken)
+    {
+        using var response = await client.PostAsJsonAsync(
+            "v1/compare",
+            new { designPng, pagePng, pageWidth, elements },
+            AnalysisJson.Options,
+            cancellationToken);
+        return response.StatusCode is HttpStatusCode.UnprocessableEntity or HttpStatusCode.RequestEntityTooLarge
+            ? throw new UndecodableImageException()
+            : await ServiceClient.ReadAsync<PageComparison>(response, cancellationToken);
+    }
+
     private async Task<T> SendImageAsync<T>(string path, Stream image, CancellationToken cancellationToken)
     {
         using var response = await client.PostAsync(path, new StreamContent(image), cancellationToken);

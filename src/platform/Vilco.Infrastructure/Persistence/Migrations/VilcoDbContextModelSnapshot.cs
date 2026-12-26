@@ -16,7 +16,7 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226002025_Generation";
+    public override string LastMigrationId => "20261226030114_ProjectInspection";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -714,6 +714,19 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("AssetId")
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<double?>("ChangedPixels")
+                    .HasColumnType("float");
+
+                b.Property<string>("DifferenceKey")
+                    .HasMaxLength(320)
+                    .HasColumnType("nvarchar(320)");
+
+                b.Property<int>("ExpectedElements")
+                    .HasColumnType("int");
+
+                b.Property<int>("FoundElements")
+                    .HasColumnType("int");
+
                 b.Property<Guid>("GenerationId")
                     .HasColumnType("uniqueidentifier");
 
@@ -728,6 +741,9 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(120)
                     .HasColumnType("nvarchar(120)");
 
+                b.Property<double?>("Similarity")
+                    .HasColumnType("float");
+
                 b.Property<string>("StorageKey")
                     .IsRequired()
                     .HasMaxLength(320)
@@ -737,6 +753,8 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("int");
 
                 b.HasKey("Id");
+
+                b.HasIndex("AssetId");
 
                 b.HasIndex("GenerationId", "Position")
                     .IsUnique();
@@ -793,6 +811,9 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(20)
                     .HasColumnType("nvarchar(20)");
 
+                b.Property<string>("AppliedShiftsJson")
+                    .HasColumnType("nvarchar(max)");
+
                 b.Property<string>("ArchiveKey")
                     .HasMaxLength(320)
                     .HasColumnType("nvarchar(320)");
@@ -830,6 +851,19 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("ProjectId")
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<string>("ProposedShiftsJson")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<int>("RepairAttempt")
+                    .HasColumnType("int");
+
+                b.Property<Guid?>("RepairOfId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("RepairOutcome")
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
                 b.Property<Guid>("RequestedByUserId")
                     .HasColumnType("uniqueidentifier");
 
@@ -853,9 +887,14 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(20)
                     .HasColumnType("nvarchar(20)");
 
+                b.Property<double?>("VisualScore")
+                    .HasColumnType("float");
+
                 b.HasKey("Id");
 
                 b.HasIndex("BlueprintVersionId");
+
+                b.HasIndex("RepairOfId");
 
                 b.HasIndex("ProjectId", "CreatedAtUtc");
 
@@ -863,6 +902,45 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("GenerationJobs");
+            });
+
+        modelBuilder.Entity("Vilco.Domain.Generation.QualityIssue", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("CaptureId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("ElementName")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("nvarchar(120)");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.Property<string>("Message")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<int>("Position")
+                    .HasColumnType("int");
+
+                b.Property<string>("Severity")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("nvarchar(20)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CaptureId", "Position")
+                    .IsUnique();
+
+                b.ToTable("QualityIssues");
             });
 
         modelBuilder.Entity("Vilco.Domain.Jobs.PlatformJob", b =>
@@ -1607,6 +1685,20 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("ProjectId")
                     .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Vilco.Domain.Generation.ProjectGeneration", null)
+                    .WithMany()
+                    .HasForeignKey("RepairOfId")
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Vilco.Domain.Generation.QualityIssue", b =>
+            {
+                b.HasOne("Vilco.Domain.Generation.GenerationCapture", null)
+                    .WithMany()
+                    .HasForeignKey("CaptureId")
+                    .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 

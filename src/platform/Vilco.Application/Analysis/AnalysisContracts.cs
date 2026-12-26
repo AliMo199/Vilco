@@ -76,6 +76,23 @@ public sealed record CrossScreenAnalysis(
     IReadOnlyList<SharedPatternData> SharedPatterns,
     IReadOnlyList<NavigationData> Navigation);
 
+public sealed record ExpectedElement(string Id, string Type, string Name, string? Text, BoundsData Bounds);
+
+/// <summary>Kind is missing, position, size, typography or color.</summary>
+public sealed record PageDifference(string Kind, string Severity, string ElementId, string ElementName, string Message);
+
+/// <summary>How far a found element is from its place in the design, in CSS pixels.</summary>
+public sealed record ElementMeasurement(string ElementId, int OffsetX, int OffsetY, double HeightRatio);
+
+public sealed record PageComparison(
+    double Similarity,
+    double ChangedPixels,
+    int ExpectedCount,
+    int FoundCount,
+    IReadOnlyList<PageDifference> Differences,
+    IReadOnlyList<ElementMeasurement> Measurements,
+    byte[] DifferencePng);
+
 public sealed record ExternalProvider(string Provider, string Model);
 
 public sealed record ModelExecutionData(
@@ -106,6 +123,14 @@ public interface IDesignProcessor
 
     Task<CrossScreenAnalysis> CompareAsync(
         IReadOnlyList<CrossScreenInput> screens,
+        CancellationToken cancellationToken);
+
+    /// <summary>Throws <see cref="UndecodableImageException"/> when the pictures cannot be compared.</summary>
+    Task<PageComparison> ComparePageAsync(
+        byte[] designPng,
+        byte[] pagePng,
+        int pageWidth,
+        IReadOnlyList<ExpectedElement> elements,
         CancellationToken cancellationToken);
 }
 

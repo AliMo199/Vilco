@@ -54,7 +54,7 @@ public abstract class GenerationStageHandler(IVilcoDbContext database, TimeProvi
         var project = await FindProjectAsync(generation, cancellationToken);
         if (ProjectStatusTransitions.IsActive(project.Status))
         {
-            project.TransitionTo(cancelled ? ProjectStatus.Cancelled : ProjectStatus.Failed, NowUtc);
+            Stop(generation, project, cancelled ? ProjectStatus.Cancelled : ProjectStatus.Failed);
         }
     }
 
@@ -63,6 +63,10 @@ public abstract class GenerationStageHandler(IVilcoDbContext database, TimeProvi
         ProjectGeneration generation,
         Project project,
         CancellationToken cancellationToken);
+
+    /// <summary>A repair that stops leaves the version before it ready to download.</summary>
+    protected void Stop(ProjectGeneration generation, Project project, ProjectStatus status) =>
+        project.TransitionTo(generation.RepairOfId is null ? status : ProjectStatus.ExportReady, NowUtc);
 
     protected static string Key(ProjectGeneration generation, Project project, string name) =>
         $"org/{project.OrganizationId:N}/project/{project.Id:N}/generation/{generation.Id:N}/{name}";
@@ -112,7 +116,10 @@ public sealed class WriteFilesHandler(
         CancellationToken cancellationToken)
     {
         var document = await blueprints.ReadAsync(await FindVersionAsync(generation, cancellationToken), cancellationToken);
-        var output = await engine.GenerateAsync(document, cancellationToken);
+        var output = await engine.GenerateAsync(
+            document,
+            VisualRepair.Read(generation.AppliedShiftsJson),
+            cancellationToken);
         if (!GeneratedFileRules.AreSafe(output.Files))
         {
             throw new PermanentJobException("unsafe_files", "The generator produced files that are not allowed.");
@@ -202,7 +209,7 @@ public sealed class BuildProjectHandler(
             generation.Fail(
                 result.FailureMessage ?? $"Not every check passed. Failed: {string.Join(", ", failed.DefaultIfEmpty("none reported"))}.",
                 NowUtc);
-            project.TransitionTo(ProjectStatus.Failed, NowUtc);
+            Stop(generation, project, ProjectStatus.Failed);
             return;
         }
 
@@ -217,8 +224,7 @@ public sealed class BuildProjectHandler(
         generation.SetBuiltSource(finished.Files.Count, key);
         await SaveCapturesAsync(generation, project, source, result.Captures, cancellationToken);
         project.TransitionTo(ProjectStatus.Testing, NowUtc);
-        generation.StartPackaging();
-        Continue(job, JobTypes.PackageProject);
+        Continue(job, JobTypes.InspectProject);
     }
 
     private async Task SaveCapturesAsync(
@@ -286,7 +292,8 @@ public sealed class PackageProjectHandler(
         var checks = await Database.GenerationChecks.AsNoTracking()
             .Where(check => check.GenerationId == generation.Id)
             .ToListAsync(cancellationToken);
-        var report = QualityReports.Create(generation, document, version.ContentHash, checks, NowUtc);
+        var screens = await QualityReports.ReadScreensAsync(Database, generation.Id, cancellationToken);
+        var report = QualityReports.Create(generation, document, version.ContentHash, checks, screens, NowUtc);
         var archive = ProjectArchive.Create(source, document, version.ContentHash, report);
         var key = Key(generation, project, "project.zip");
         await storage.PutAsync(key, new MemoryStream(archive), "application/zip", cancellationToken);

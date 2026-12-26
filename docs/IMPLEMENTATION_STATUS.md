@@ -4,7 +4,7 @@ Last updated: 2026-12-26
 
 ## Current milestone
 
-M0 to M5 meet their exit criteria on a developer machine, with the gaps listed below. M6 has not started.
+M0 to M6 meet their exit criteria on a developer machine, with the gaps listed below. M7 has not started.
 
 ## Repository inspection
 
@@ -23,7 +23,7 @@ M0 to M5 meet their exit criteria on a developer machine, with the gaps listed b
 | M3 Requirements and Blueprint | Done | Browser tests go from screenshots to an approved, locked Blueprint. Direct SQL changes to approved versions are refused. |
 | M4 Frontend generation | Done | Browser tests go from screenshots to a downloaded ZIP. The ZIP also installs, tests and builds in a clean container without Vilco. |
 | M5 Backend/fullstack generation | Done | A generated application registers people and saves records in SQL Server inside the sandbox. A downloaded backend also passes its tests in Microsoft's own containers. |
-| M6 QA and repair | Not started | |
+| M6 QA and repair | Done, for layout repairs | Browser tests build two applications, compare them with their designs and repair them. Similarity rose from 47% to 65% on a phone layout and from 61% to 64% on a desktop layout. Failing builds or tests are not repaired. |
 | M7 Production hardening | Not started | |
 | M8 Stack expansion | Not started | |
 
@@ -43,6 +43,9 @@ M0 to M5 meet their exit criteria on a developer machine, with the gaps listed b
 - Designed forms and sign-in screens connected to the generated backend
 - Sealed builds: types, lint, tests, production build, page errors, accessibility, and a picture of every page
 - Full-stack builds against a real, empty SQL Server, including using the forms in a browser
+- Comparison of every generated page with its design: similarity, differences by kind, and a picture that marks them
+- Repairs of vertical spacing on request, at most two, with every check repeated and the version before kept
+- Lookup of known security problems in all generated packages
 - Quality report with everything that was not checked, and a verified ZIP download
 - Leased background jobs with retry, crash recovery, dependencies and cancellation
 - Transactional outbox, published to RabbitMQ
@@ -57,11 +60,13 @@ Run on 2026-12-26 on Windows 11 with .NET SDK 11.0.101, Node.js 26.15.1 and Pyth
 | `dotnet build Vilco.slnx` | 0 warnings, 0 errors (warnings are errors) |
 | `dotnet format Vilco.slnx --verify-no-changes` | No changes |
 | `dotnet ef migrations has-pending-model-changes` | None |
-| `node scripts/test-services.mjs` | 171 passed, 0 skipped (97 unit, 74 integration) on the Docker services |
-| `ruff check`, `mypy` (strict), `pytest` in `services` | Clean, clean, 80 passed (16 for images and OCR, 19 for the AI adapters, 32 for generation, 13 for the sandboxes) |
+| `node scripts/test-services.mjs` | 186 passed, 0 skipped (103 unit, 83 integration) on the Docker services, four times in a row |
+| `ruff check`, `mypy` (strict), `pytest` in `services` | Clean, clean, 94 passed (17 for images and OCR, 11 for comparing pages, 19 for the AI adapters, 34 for generation, 13 for the sandboxes) |
 | `npm audit`, `npm run lint`, `npm run build` | 0 vulnerabilities, clean, built |
-| `npm test` | 11 passed |
+| `npm test` | 13 passed |
 | `npm run e2e` | 8 passed (4 flows on desktop and mobile Chromium, with axe WCAG A/AA scans) |
+
+OSV.dev was also queried for real: it knew no problems in the packages of the templates on 2026-12-26.
 
 The AI adapters are tested against simulated responses that follow the providers' current documentation. No request
 has been sent to Anthropic or OpenAI. The local analyzer has only been checked on synthetic screens and Vilco's own
@@ -94,8 +99,10 @@ Smaller gaps:
 - Generated accounts have no email confirmation or password recovery.
 - Full-stack builds need about 5 GB of memory, so only one runs at a time.
 - Generated layouts adapt to the window, but only one screen size was in the design. Phone layouts are a guess.
-- Generated pages are not compared with the design automatically (M6). Users see both side by side.
-- Generated packages are not scanned for known vulnerabilities, because the sandbox has no network.
+- The comparison looks for the elements in the Blueprint. Something the analysis missed, such as a card, only lowers the
+  similarity and is not named.
+- Repairs correct vertical spacing only. Sideways offsets, fonts, colors and failing checks are left to a developer.
+- Pages are compared at the width of the design only.
 - Cancelling does not stop a build that is already in the sandbox. Its result is discarded, within ten minutes.
 - Blueprints approved before M4 have no measured colors or field connections, and those approved before M5 have no
   connected sign-in screens. Rebuild and approve them again first.
@@ -122,7 +129,8 @@ See [adr](adr). Two differ from the pack:
 
 ## Next actions
 
-1. M6: compare each generated page with its design and report differences by kind.
-2. M6: bounded repairs, at most two per problem, that never weaken tests.
-3. M6: scan generated packages for known vulnerabilities outside the sandbox.
-4. With an AI key: run external analysis on real screens and check quality and cost.
+1. M7: quotas and usage for each organization, and rate limits for uploads and generation.
+2. M7: retention and deletion, including organizations, accounts and old records.
+3. M7: backups with a tested restore, metrics and alerts.
+4. M7: security review and load tests.
+5. With an AI key: run external analysis on real screens and check quality and cost.

@@ -31,6 +31,9 @@ sealed container. The setup script builds two images (about 7 GB together). Give
 at least 6 GB of memory. Run the script again after you start Docker or
 update the project. Everything else works without Docker.
 
+After a build, the API asks OSV.dev about known security problems in the generated packages. It sends only public
+package names and versions. Set `DependencyScan__Enabled=false` to turn this off.
+
 This uses SQL Server LocalDB (Windows), stores files in `.local/objects`, and writes
 emails, including confirmation and reset links, to `.local/mail`.
 

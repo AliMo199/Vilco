@@ -20,6 +20,13 @@ public sealed class ContentService(IVilcoDbContext database, IObjectStorage stor
                     .FirstOrDefaultAsync(cancellationToken),
                 "image/png",
                 "page.png"),
+            ContentKind.Difference => (
+                await database.GenerationCaptures
+                    .Where(capture => capture.Id == id)
+                    .Select(capture => capture.DifferenceKey)
+                    .FirstOrDefaultAsync(cancellationToken),
+                "image/png",
+                "difference.png"),
             _ => (
                 await database.Generations
                     .Where(generation => generation.Id == id)

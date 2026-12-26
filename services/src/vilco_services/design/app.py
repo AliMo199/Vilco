@@ -2,9 +2,18 @@
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
+from pydantic import ValidationError
 
-from ..contracts import CrossScreenAnalysis, CrossScreenRequest, NormalizedImage, Observation
+from ..contracts import (
+    Comparison,
+    ComparisonRequest,
+    CrossScreenAnalysis,
+    CrossScreenRequest,
+    NormalizedImage,
+    Observation,
+)
 from ..http import create_app, read_body, required_setting
+from .compare import compare_page
 from .cross_screen import compare
 from .imaging import UndecodableImageError, decode, normalize
 from .observe import TextReader, observe
@@ -39,5 +48,13 @@ def create() -> FastAPI:
     @app.post("/v1/cross-screen", dependencies=protected)
     def cross_screen(request: CrossScreenRequest) -> CrossScreenAnalysis:
         return compare(request.screens)
+
+    @app.post("/v1/compare", dependencies=protected)
+    async def compare_with_design(request: Request) -> Comparison:
+        try:
+            body = ComparisonRequest.model_validate_json(await read_body(request))
+            return await run_in_threadpool(compare_page, body, reader)
+        except (ValidationError, UndecodableImageError) as error:
+            raise HTTPException(status_code=422, detail="The pictures cannot be compared.") from error
 
     return app

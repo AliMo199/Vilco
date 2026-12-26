@@ -51,6 +51,8 @@ public interface IVilcoDbContext
 
     DbSet<GenerationCapture> GenerationCaptures { get; }
 
+    DbSet<QualityIssue> QualityIssues { get; }
+
     DbSet<PlatformJob> Jobs { get; }
 
     DbSet<OutboxMessage> OutboxMessages { get; }
@@ -99,6 +101,7 @@ public enum ContentKind
 {
     Variant,
     Capture,
+    Difference,
     Archive,
 }
 

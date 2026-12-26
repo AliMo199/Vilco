@@ -28,6 +28,7 @@ export function GenerationPanel({ projectId }: { projectId: string }) {
               <span className="flex flex-wrap items-center gap-2">
                 <Badge tone={generationBadges[generation.status].tone}>{generationBadges[generation.status].label}</Badge>
                 From blueprint version {generation.blueprintVersionNumber} · {formatDate(generation.createdAtUtc)}
+                {generation.repairAttempt > 0 && ` · attempt ${generation.repairAttempt} to match your design`}
               </span>
               <Link className={buttonClass("secondary")} to={`/projects/${projectId}/generations/${generation.id}`}>
                 Open

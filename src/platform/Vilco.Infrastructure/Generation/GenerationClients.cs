@@ -10,9 +10,16 @@ namespace Vilco.Infrastructure.Generation;
 
 public sealed class GenerationEngineClient(HttpClient client) : IGenerationEngine
 {
-    public async Task<GeneratedProject> GenerateAsync(BlueprintDocument document, CancellationToken cancellationToken)
+    public async Task<GeneratedProject> GenerateAsync(
+        BlueprintDocument document,
+        IReadOnlyDictionary<string, int> shifts,
+        CancellationToken cancellationToken)
     {
-        using var response = await client.PostAsJsonAsync("v1/generate", document, BlueprintJson.Options, cancellationToken);
+        using var response = await client.PostAsJsonAsync(
+            "v1/generate",
+            new { Blueprint = document, shifts },
+            BlueprintJson.Options,
+            cancellationToken);
         return response.StatusCode == HttpStatusCode.UnprocessableEntity
             ? throw new PermanentJobException("blueprint_unsupported", "This Blueprint cannot be generated.")
             : await ServiceClient.ReadAsync<GeneratedProject>(response, cancellationToken);

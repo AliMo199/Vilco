@@ -8,7 +8,7 @@ from .text import markdown_text
 
 ADAPTER_ID = "react-aspnetcore-sqlserver"
 BACKEND_ADAPTER_ID = "aspnetcore-sqlserver"
-ADAPTER_VERSION = "1.0.0"
+ADAPTER_VERSION = "1.1.0"
 
 COMPOSE = """
 # A database for development. It listens on this computer only.
@@ -170,12 +170,12 @@ def write_notices(backend: dict[str, str], web: dict[str, str]) -> str:
     return text
 
 
-def generate(blueprint: Blueprint) -> dict[str, str]:
+def generate(blueprint: Blueprint, shifts: dict[str, int] | None = None) -> dict[str, str]:
     accounts = aspnetcore.needs_accounts(blueprint)
     has_web = blueprint.target.scope == "fullstack"
     backend = aspnetcore.generate(blueprint)
     web = (
-        react.generate(blueprint, True, react.find_account_pages(blueprint) if accounts else None)
+        react.generate(blueprint, True, react.find_account_pages(blueprint) if accounts else None, shifts)
         if has_web
         else {}
     )

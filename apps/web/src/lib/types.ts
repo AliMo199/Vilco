@@ -289,13 +289,34 @@ export interface Generation {
   projectId: string;
   blueprintVersionNumber: number;
   status: "Running" | "Succeeded" | "Failed" | "Cancelled";
-  stage: "WritingFiles" | "Building" | "Packaging" | "Finished";
+  stage: "WritingFiles" | "Building" | "Inspecting" | "Packaging" | "Finished";
   fileCount: number;
   archiveSizeBytes: number;
   archiveSha256: string | null;
   failureSummary: string | null;
+  repairOfId: string | null;
+  repairAttempt: number;
+  repairOutcome: "Improved" | "NotImproved" | null;
+  visualScore: number | null;
   createdAtUtc: string;
   completedAtUtc: string | null;
+}
+
+export interface ReportScreen {
+  name: string;
+  similarity: number | null;
+  expectedElements: number;
+  foundElements: number;
+  differences: { kind: string; severity: string; element: string; message: string }[];
+}
+
+export interface Capture {
+  id: string;
+  screenName: string;
+  assetId: string | null;
+  width: number;
+  height: number;
+  hasDifference: boolean;
 }
 
 export interface GenerationDetail {
@@ -304,9 +325,13 @@ export interface GenerationDetail {
     adapter: string;
     environment: string;
     checks: { name: string; status: string; durationMs: number; detail: string }[];
+    /** In the same order as the captures. */
+    screens: ReportScreen[];
     knownLimitations: string[];
   };
-  captures: { id: string; screenName: string; assetId: string | null; width: number; height: number }[];
+  captures: Capture[];
+  repair: { isAvailable: boolean; attemptsLeft: number; reason: string | null };
+  betterVersionId: string | null;
 }
 
 export interface Page<T> {

@@ -35,12 +35,16 @@ public static class ProjectStatusTransitions
             [ProjectStatus.Generating, ProjectStatus.BlueprintReview, ProjectStatus.Processing],
         [ProjectStatus.Generating] = [ProjectStatus.Building, ProjectStatus.Failed, ProjectStatus.Cancelled],
         [ProjectStatus.Building] =
-            [ProjectStatus.Testing, ProjectStatus.Repairing, ProjectStatus.Failed, ProjectStatus.Cancelled],
+            [ProjectStatus.Testing, ProjectStatus.ExportReady, ProjectStatus.Failed, ProjectStatus.Cancelled],
         [ProjectStatus.Testing] =
-            [ProjectStatus.ExportReady, ProjectStatus.Repairing, ProjectStatus.Failed, ProjectStatus.Cancelled],
-        [ProjectStatus.Repairing] = [ProjectStatus.Building, ProjectStatus.Failed, ProjectStatus.Cancelled],
+            [ProjectStatus.ExportReady, ProjectStatus.Failed, ProjectStatus.Cancelled],
+
+        // The version that a repair starts from stays available, so a repair that stops leads back to it.
+        [ProjectStatus.Repairing] = [ProjectStatus.Building, ProjectStatus.ExportReady],
         [ProjectStatus.ExportReady] =
-            [ProjectStatus.BlueprintReview, ProjectStatus.Generating, ProjectStatus.Processing],
+        [
+            ProjectStatus.BlueprintReview, ProjectStatus.Generating, ProjectStatus.Repairing, ProjectStatus.Processing,
+        ],
         [ProjectStatus.Failed] =
             [ProjectStatus.Processing, ProjectStatus.BlueprintReview, ProjectStatus.Generating],
         [ProjectStatus.Cancelled] =

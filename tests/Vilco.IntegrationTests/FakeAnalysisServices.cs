@@ -8,7 +8,7 @@ namespace Vilco.IntegrationTests;
 /// Stands in for the Python services. Every screen has a card with a button. The screen name is the
 /// image's width, and a button leads to the screen that is one pixel wider.
 /// </summary>
-public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator, IGenerationEngine, IExecutionService
+public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator, IGenerationEngine, IExecutionService, IDependencyScanner
 {
     private int _buildCalls;
 
@@ -29,6 +29,13 @@ public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator, IG
 
     public Func<BuildResult, BuildResult>? ChangeBuild { get; set; }
 
+    /// <summary>Receives the corrections that the current files were generated with.</summary>
+    public Func<IReadOnlyDictionary<string, int>, PageComparison>? Compare { get; set; }
+
+    public Func<IReadOnlyList<PackageAdvisory>?>? Scan { get; set; }
+
+    public IReadOnlyDictionary<string, int> Shifts { get; private set; } = new Dictionary<string, int>();
+
     public int BuildCalls => _buildCalls;
 
     public int ObserveCalls => _observeCalls;
@@ -44,6 +51,8 @@ public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator, IG
         FailComparison = false;
         ChangeFiles = null;
         ChangeBuild = null;
+        Compare = null;
+        Scan = null;
         _buildCalls = 0;
         _observeCalls = 0;
         _aiCalls = 0;
@@ -104,6 +113,32 @@ public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator, IG
             [.. links]));
     }
 
+    public static PageComparison Comparison(double similarity, params PageDifference[] differences) =>
+        new(similarity, 0.1, 2, 2, differences, [], Samples.Png(1000));
+
+    public Task<PageComparison> ComparePageAsync(
+        byte[] designPng,
+        byte[] pagePng,
+        int pageWidth,
+        IReadOnlyList<ExpectedElement> elements,
+        CancellationToken cancellationToken)
+    {
+        // The button is 40 pixels too high until a repair moves it down.
+        var button = elements.Single(element => element.Type == "button");
+        var offset = Shifts.GetValueOrDefault(button.Id) - 40;
+        return Task.FromResult(Compare?.Invoke(Shifts) ?? Comparison(
+            offset == 0 ? 0.9 : 0.6,
+            offset == 0 ? [] : [new("position", "medium", button.Id, button.Name, $"{-offset} px too high")]) with
+        {
+            Measurements = [new(button.Id, 0, offset, 1)],
+        });
+    }
+
+    public Task<IReadOnlyList<PackageAdvisory>?> ScanAsync(
+        IReadOnlyList<PackageInfo> packages,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(Scan is null ? [] : Scan());
+
     public Task<ExternalProvider?> GetProviderAsync(CancellationToken cancellationToken) => Task.FromResult(Provider);
 
     public Task<AiScreenResult> AnalyzeScreenAsync(
@@ -119,11 +154,16 @@ public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator, IG
             [Execution("succeeded", 0.01m)]));
     }
 
-    public Task<GeneratedProject> GenerateAsync(BlueprintDocument document, CancellationToken cancellationToken)
+    public Task<GeneratedProject> GenerateAsync(
+        BlueprintDocument document,
+        IReadOnlyDictionary<string, int> shifts,
+        CancellationToken cancellationToken)
     {
+        Shifts = shifts;
         IReadOnlyList<GeneratedFile> files =
         [
             new("README.md", $"# {document.Application.Name}\n"),
+            new("package-lock.json", """{"packages":{"":{},"node_modules/left-pad":{"version":"1.0.0"}}}"""),
             new("src/main.tsx", "export {};\n"),
         ];
         return Task.FromResult(new GeneratedProject(

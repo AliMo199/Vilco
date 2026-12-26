@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { expectAccessible, expectNoSidewaysScroll, register } from "./helpers";
 
 test("screens become an approved blueprint", async ({ page }, testInfo) => {
-  test.setTimeout(480_000);
+  test.setTimeout(720_000);
   // Vilco's own sign-in pages serve as realistic input.
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
@@ -132,6 +132,26 @@ test("screens become an approved blueprint", async ({ page }, testInfo) => {
     page.getByRole("button", { name: "Download ZIP" }).click(),
   ]);
   await download.saveAs(testInfo.outputPath("project.zip"));
+
+  // The pages were compared with the designs. One repair corrects the spacing and keeps the first version.
+  await expect(page.getByText(/elements found · similarity \d+%/)).toHaveCount(2);
+  const packages = page.getByRole("listitem").filter({ hasText: "Known security problems in packages" });
+  await expect(packages.getByText(/^(Passed|Not run)$/)).toBeVisible();
+  await page.getByRole("button", { name: /^Mark differences on/ }).first().click();
+  await expect(page.getByRole("img", { name: /^Differences on/ })).toBeVisible();
+  const firstVersion = page.url();
+  await page.getByRole("button", { name: "Improve the match" }).click();
+  await expect(page.getByText("attempt 1 to match your design")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your project is ready" })).toBeVisible({ timeout: 240_000 });
+  await expect(page.getByText("This version matches your design better than the one it was made from.")).toBeVisible();
+  await expectAccessible(page);
+  await expectNoSidewaysScroll(page);
+  await page.getByRole("img", { name: /^The generated page/ }).last().scrollIntoViewIfNeeded();
+  await page.waitForLoadState("networkidle");
+  await page.screenshot({ path: testInfo.outputPath("improved.png"), fullPage: true });
+  await page.goto(firstVersion);
+  await expect(page.getByRole("link", { name: "Open the better version" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download ZIP" })).toBeEnabled();
 
   // A new draft shows what changed.
   await page.goto(blueprintUrl);

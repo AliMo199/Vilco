@@ -131,6 +131,50 @@ class Observation(Contract):
     local_analysis: ScreenAnalysis
 
 
+class ExpectedElement(Contract):
+    id: str
+    type: ElementType
+    name: str
+    text: str | None
+    bounds: Bounds
+
+
+class ComparisonRequest(Contract):
+    design_png: str
+    page_png: str
+    # The width that the page was rendered at. The design is scaled to it.
+    page_width: Annotated[int, Field(ge=100, le=4000)]
+    elements: Annotated[list[ExpectedElement], Field(max_length=500)]
+
+
+class Difference(Contract):
+    kind: Literal["missing", "position", "size", "typography", "color"]
+    severity: Literal["low", "medium", "high"]
+    element_id: str
+    element_name: str
+    message: str
+
+
+class Measurement(Contract):
+    """How far a found element is from its place in the design, in CSS pixels."""
+
+    element_id: str
+    offset_x: int
+    offset_y: int
+    height_ratio: float
+
+
+class Comparison(Contract):
+    # Structural similarity where either picture shows something. Empty background does not count.
+    similarity: Unit
+    changed_pixels: Unit
+    expected_count: int
+    found_count: int
+    differences: list[Difference]
+    measurements: list[Measurement]
+    difference_png: str
+
+
 class CrossScreenInput(Contract):
     screen_id: str
     observations: ScreenObservations

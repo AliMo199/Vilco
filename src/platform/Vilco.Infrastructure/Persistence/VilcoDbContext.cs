@@ -58,6 +58,8 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
 
     public DbSet<GenerationCapture> GenerationCaptures => Set<GenerationCapture>();
 
+    public DbSet<QualityIssue> QualityIssues => Set<QualityIssue>();
+
     public DbSet<PlatformJob> Jobs => Set<PlatformJob>();
 
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
@@ -84,6 +86,8 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
         configurationBuilder.Properties<BlueprintStatus>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<GenerationStatus>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<GenerationStage>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<RepairOutcome>().HaveConversion<string>().HaveMaxLength(20);
+        configurationBuilder.Properties<QualitySeverity>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<CheckStatus>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<JobStatus>().HaveConversion<string>().HaveMaxLength(20);
     }

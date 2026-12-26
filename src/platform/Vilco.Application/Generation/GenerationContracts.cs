@@ -3,7 +3,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
 using Vilco.Application.Blueprints;
+using Vilco.Application.Common;
 using Vilco.Domain.Generation;
 
 namespace Vilco.Application.Generation;
@@ -42,7 +44,11 @@ public sealed record BuildResult(
 
 public interface IGenerationEngine
 {
-    Task<GeneratedProject> GenerateAsync(BlueprintDocument document, CancellationToken cancellationToken);
+    /// <summary>Shifts say how far components must move down, in pixels, after a comparison with the design.</summary>
+    Task<GeneratedProject> GenerateAsync(
+        BlueprintDocument document,
+        IReadOnlyDictionary<string, int> shifts,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>Runs generated code in a sandbox elsewhere. The API process never runs it.</summary>
@@ -53,6 +59,18 @@ public interface IExecutionService
 
 public sealed record ReportCheck(string Name, string Status, int DurationMs, string Detail);
 
+public sealed record ReportDifference(string Kind, string Severity, string Element, string Message);
+
+public sealed record ReportScreen(
+    string Name,
+    double? Similarity,
+    double? ChangedPixels,
+    int ExpectedElements,
+    int FoundElements,
+    IReadOnlyList<ReportDifference> Differences);
+
+public sealed record ReportRepair(int Attempt, string Outcome, string Changed);
+
 public sealed record QualityReport(
     string SchemaVersion,
     string GeneratedAtUtc,
@@ -61,6 +79,8 @@ public sealed record QualityReport(
     string BlueprintHash,
     string Environment,
     IReadOnlyList<ReportCheck> Checks,
+    IReadOnlyList<ReportScreen> Screens,
+    ReportRepair? Repair,
     IReadOnlyList<string> KnownLimitations);
 
 /// <summary>Checks generated files before they are stored, built or offered for download.</summary>
@@ -186,11 +206,44 @@ public static class ProjectArchive
 
 public static class QualityReports
 {
+    public static async Task<IReadOnlyList<ReportScreen>> ReadScreensAsync(
+        IVilcoDbContext database,
+        Guid generationId,
+        CancellationToken cancellationToken)
+    {
+        var captures = await database.GenerationCaptures.AsNoTracking()
+            .Where(capture => capture.GenerationId == generationId)
+            .OrderBy(capture => capture.Position)
+            .ToListAsync(cancellationToken);
+        var issues = await database.QualityIssues.AsNoTracking()
+            .Where(issue => database.GenerationCaptures.Any(
+                capture => capture.Id == issue.CaptureId && capture.GenerationId == generationId))
+            .OrderBy(issue => issue.Position)
+            .ToListAsync(cancellationToken);
+        return
+        [
+            .. captures.Select(capture => new ReportScreen(
+                capture.ScreenName,
+                capture.Similarity,
+                capture.ChangedPixels,
+                capture.ExpectedElements,
+                capture.FoundElements,
+                [
+                    .. issues.Where(issue => issue.CaptureId == capture.Id).Select(issue => new ReportDifference(
+                        issue.Kind,
+                        BlueprintJson.Name(issue.Severity),
+                        issue.ElementName,
+                        issue.Message)),
+                ])),
+        ];
+    }
+
     public static QualityReport Create(
         ProjectGeneration generation,
         BlueprintDocument document,
         string blueprintHash,
         IReadOnlyList<GenerationCheck> checks,
+        IReadOnlyList<ReportScreen> screens,
         DateTime nowUtc)
     {
         List<ReportCheck> results =
@@ -200,8 +253,11 @@ public static class QualityReports
                 BlueprintJson.Name(check.Status),
                 check.DurationMs,
                 check.Log)),
-            new("visual_comparison", "not_run", 0, "Pictures were taken but not compared with the design automatically."),
-            new("dependency_scan", "not_run", 0, "The sandbox has no network. Run npm audit and dotnet list package --vulnerable before you use the project."),
+
+            // Nothing is left out of the report just because an earlier step stopped.
+            .. new[] { InspectProjectHandler.VisualCheck, InspectProjectHandler.DependencyCheck }
+                .Where(name => checks.All(check => check.Name != name))
+                .Select(name => new ReportCheck(name, "not_run", 0, "This check runs after a build that passes.")),
         ];
         var scope = document.Target.Scope;
         var hasAccounts = document.Api.Operations.Any(operation => operation.Access != "anonymous")
@@ -227,7 +283,7 @@ public static class QualityReports
 
         limitations.AddRange(document.Quality.Unresolved.Select(item => item.Note));
         return new QualityReport(
-            "1.0",
+            "1.1",
             nowUtc.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
             $"{generation.AdapterId} {generation.AdapterVersion}",
             document.Version,
@@ -236,6 +292,13 @@ public static class QualityReports
                 ? "Container without network access, Node.js 26, Chromium"
                 : "Container without network access, .NET 11, SQL Server 2025 Express, Node.js 26, Chromium",
             results,
+            screens,
+            generation.RepairOfId is null
+                ? null
+                : new ReportRepair(
+                    generation.RepairAttempt,
+                    generation.RepairOutcome is { } outcome ? BlueprintJson.Name(outcome) : "unknown",
+                    "Only vertical spacing was corrected. Tests and checks stayed the same."),
             limitations);
     }
 }

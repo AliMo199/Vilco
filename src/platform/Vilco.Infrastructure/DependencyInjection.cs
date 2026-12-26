@@ -54,6 +54,7 @@ public static class DependencyInjection
         services.AddScoped<GenerationService>();
         services.AddScoped<IJobHandler, WriteFilesHandler>();
         services.AddScoped<IJobHandler, BuildProjectHandler>();
+        services.AddScoped<IJobHandler, InspectProjectHandler>();
         services.AddScoped<IJobHandler, PackageProjectHandler>();
         services.AddScoped<AnalysisArtifacts>();
         services.AddScoped<IJobHandler, AnalyzeScreenHandler>();
@@ -65,6 +66,7 @@ public static class DependencyInjection
         AddStorage(services, configuration, environment);
         AddMessaging(services, configuration, environment);
         AddAnalysisServices(services, configuration);
+        AddDependencyScan(services, configuration);
         AddWorkers(services, configuration);
 
         services.AddHealthChecks()
@@ -206,6 +208,19 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromMinutes(14);
             client.MaxResponseContentBufferSize = maxResponseBytes;
             client.DefaultRequestHeaders.Add(ServiceClient.KeyHeader, key);
+        });
+    }
+
+    private static void AddDependencyScan(IServiceCollection services, IConfiguration configuration)
+    {
+        var options = configuration.GetSection("DependencyScan").Get<DependencyScanOptions>() ?? new DependencyScanOptions();
+        services.AddMemoryCache();
+        services.AddSingleton(options);
+        services.AddHttpClient<IDependencyScanner, OsvScanner>(client =>
+        {
+            client.BaseAddress = options.Url;
+            client.Timeout = TimeSpan.FromSeconds(30);
+            client.MaxResponseContentBufferSize = 10 * 1024 * 1024;
         });
     }
 

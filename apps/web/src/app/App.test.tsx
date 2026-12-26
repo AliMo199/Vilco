@@ -156,6 +156,86 @@ describe("App", () => {
     expect(fetchMock.mock.calls.some(([, init]) => init.method === "POST")).toBe(false);
   });
 
+  const generation = {
+    id: "g1",
+    projectId: "p1",
+    blueprintVersionNumber: 1,
+    status: "Succeeded",
+    stage: "Finished",
+    fileCount: 20,
+    archiveSizeBytes: 2048,
+    archiveSha256: "aa",
+    failureSummary: null,
+    repairOfId: null,
+    repairAttempt: 0,
+    repairOutcome: null,
+    visualScore: 0.46,
+    createdAtUtc: "2026-01-01T00:00:00Z",
+    completedAtUtc: "2026-01-01T00:02:00Z",
+  };
+  const generationDetail = {
+    generation,
+    report: {
+      adapter: "react-tailwind 1.2.0",
+      environment: "Container",
+      checks: [{ name: "visual_comparison", status: "warning", durationMs: 0, detail: "Sign in: 8 of 9 elements found." }],
+      screens: [
+        {
+          name: "Sign in",
+          similarity: 0.457,
+          expectedElements: 9,
+          foundElements: 8,
+          differences: [{ kind: "position", severity: "low", element: "Email", message: "34 px too high" }],
+        },
+      ],
+      knownLimitations: [],
+    },
+    captures: [{ id: "c1", screenName: "Sign in", assetId: null, width: 390, height: 844, hasDifference: true }],
+    repair: { isAvailable: true, attemptsLeft: 2, reason: null },
+    betterVersionId: null,
+  };
+
+  it("shows how a page differs and starts a repair", async () => {
+    const repaired = {
+      ...generationDetail,
+      generation: { ...generation, id: "g2", repairOfId: "g1", repairAttempt: 1, repairOutcome: "NotImproved" },
+      repair: { isAvailable: false, attemptsLeft: 1, reason: "This attempt did not help." },
+      betterVersionId: "g1",
+    };
+    const fetchMock = mockApi({
+      ...signedInRoutes("Member"),
+      "GET /generation-jobs/g1": { body: generationDetail },
+      "GET /generation-jobs/g2": { body: repaired },
+      "POST /generation-jobs/g1/repair": { status: 202, body: repaired.generation },
+      "POST /generation-jobs/g1/captures/c1/link": { body: { url: "/page.png" } },
+      "POST /generation-jobs/g1/captures/c1/difference-link": { body: { url: "/difference.png" } },
+      "POST /generation-jobs/g2/captures/c1/link": { body: { url: "/page.png" } },
+    });
+    open("/projects/p1/generations/g1");
+
+    expect(await screen.findByText("8 of 9 elements found · similarity 46%")).toBeTruthy();
+    expect(screen.getByText("34 px too high", { exact: false })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Mark differences on Sign in" }));
+    expect(await screen.findByRole("img", { name: "Differences on Sign in, marked in red" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Improve the match" }));
+
+    const back = await screen.findByRole("link", { name: "Open the better version" });
+    expect(back.getAttribute("href")).toBe("/projects/p1/generations/g1");
+    expect(screen.queryByRole("button", { name: "Improve the match" })).toBeNull();
+    expect(fetchMock.mock.calls.filter(([url]) => url.endsWith("/repair"))).toHaveLength(1);
+  });
+
+  it("does not offer a repair to viewers", async () => {
+    mockApi({
+      ...signedInRoutes("Viewer"),
+      "GET /generation-jobs/g1": { body: generationDetail },
+      "POST /generation-jobs/g1/captures/c1/link": { body: { url: "/page.png" } },
+    });
+    open("/projects/p1/generations/g1");
+    expect(await screen.findByRole("heading", { name: "Match with your design" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Improve the match" })).toBeNull();
+  });
+
   it("offers a retry when loading fails", async () => {
     mockApi({ ...signedInRoutes("Owner"), "GET /projects": { status: 403, body: { detail: "Not allowed." } } });
     open("/");

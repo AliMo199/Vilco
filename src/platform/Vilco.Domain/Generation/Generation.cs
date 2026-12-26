@@ -14,8 +14,22 @@ public enum GenerationStage
 {
     WritingFiles,
     Building,
+    Inspecting,
     Packaging,
     Finished,
+}
+
+public enum RepairOutcome
+{
+    Improved,
+    NotImproved,
+}
+
+public enum QualitySeverity
+{
+    High,
+    Medium,
+    Low,
 }
 
 public enum CheckStatus
@@ -31,6 +45,7 @@ public enum CheckStatus
 public sealed class ProjectGeneration
 {
     public const int FailureSummaryMaxLength = 500;
+    public const int MaxRepairAttempts = 2;
 
     private ProjectGeneration()
     {
@@ -64,6 +79,23 @@ public sealed class ProjectGeneration
 
     public string? FailureSummary { get; private set; }
 
+    /// <summary>The version that this one tries to improve. It stays available whatever happens here.</summary>
+    public Guid? RepairOfId { get; private set; }
+
+    /// <summary>Zero for a normal generation.</summary>
+    public int RepairAttempt { get; private set; }
+
+    public RepairOutcome? RepairOutcome { get; private set; }
+
+    /// <summary>Corrections used for this version: pixels to move down, by Blueprint component.</summary>
+    public string? AppliedShiftsJson { get; private set; }
+
+    /// <summary>Corrections that a repair would use. Null when there is nothing worth correcting.</summary>
+    public string? ProposedShiftsJson { get; private set; }
+
+    /// <summary>Average similarity of the pages with their designs, from 0 to 1. Null without a comparison.</summary>
+    public double? VisualScore { get; private set; }
+
     public Guid RequestedByUserId { get; private set; }
 
     public DateTime CreatedAtUtc { get; private set; }
@@ -87,6 +119,33 @@ public sealed class ProjectGeneration
             CreatedAtUtc = nowUtc,
         };
 
+    /// <summary>A new version from the same Blueprint with corrected spacing.</summary>
+    public static ProjectGeneration StartRepair(
+        ProjectGeneration original,
+        int attempt,
+        string idempotencyKey,
+        Guid requestedByUserId,
+        DateTime nowUtc)
+    {
+        if (attempt is < 1 or > MaxRepairAttempts
+            || original.Status != GenerationStatus.Succeeded
+            || original.ProposedShiftsJson is null)
+        {
+            throw new DomainRuleException("repair_unavailable", "This version cannot be improved automatically.");
+        }
+
+        var repair = Start(
+            original.ProjectId,
+            original.BlueprintVersionId,
+            idempotencyKey,
+            requestedByUserId,
+            nowUtc);
+        repair.RepairOfId = original.Id;
+        repair.RepairAttempt = attempt;
+        repair.AppliedShiftsJson = original.ProposedShiftsJson;
+        return repair;
+    }
+
     public void SetSource(string adapterId, string adapterVersion, int fileCount, string sourceKey)
     {
         EnsureRunning();
@@ -103,11 +162,15 @@ public sealed class ProjectGeneration
         EnsureRunning();
         FileCount = fileCount;
         SourceKey = sourceKey;
+        Stage = GenerationStage.Inspecting;
     }
 
-    public void StartPackaging()
+    public void SetInspection(double? visualScore, string? proposedShiftsJson, RepairOutcome? repairOutcome)
     {
         EnsureRunning();
+        VisualScore = visualScore;
+        ProposedShiftsJson = proposedShiftsJson;
+        RepairOutcome = RepairOfId is null ? null : repairOutcome;
         Stage = GenerationStage.Packaging;
     }
 
@@ -180,4 +243,46 @@ public sealed class GenerationCapture
     public required int Width { get; init; }
 
     public required int Height { get; init; }
+
+    /// <summary>From 0 to 1, where either picture shows something. Null when it was not compared.</summary>
+    public double? Similarity { get; private set; }
+
+    public double? ChangedPixels { get; private set; }
+
+    public int ExpectedElements { get; private set; }
+
+    public int FoundElements { get; private set; }
+
+    /// <summary>A picture that marks what differs. It shows outlines of the design, so it is deleted with it.</summary>
+    public string? DifferenceKey { get; private set; }
+
+    public void SetComparison(double similarity, double changedPixels, int expected, int found, string differenceKey)
+    {
+        Similarity = similarity;
+        ChangedPixels = changedPixels;
+        ExpectedElements = expected;
+        FoundElements = found;
+        DifferenceKey = differenceKey;
+    }
+
+    public void RemoveDifference() => DifferenceKey = null;
+}
+
+/// <summary>Something on a generated page that differs from its design.</summary>
+public sealed class QualityIssue
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+
+    public required Guid CaptureId { get; init; }
+
+    public required int Position { get; init; }
+
+    /// <summary>missing, position, size, typography or color.</summary>
+    public required string Kind { get; init; }
+
+    public required QualitySeverity Severity { get; init; }
+
+    public required string ElementName { get; init; }
+
+    public required string Message { get; init; }
 }

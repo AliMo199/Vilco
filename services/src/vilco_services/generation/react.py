@@ -11,7 +11,7 @@ from .layout import Box, Node, build_tree, is_centered, pixel_scale, spacing, sp
 from .text import html_text, jsx_text, kebab, markdown_text, pascal, ts_string, unique
 
 ADAPTER_ID = "react-tailwind"
-ADAPTER_VERSION = "1.1.0"
+ADAPTER_VERSION = "1.2.0"
 TEMPLATE = files(__package__).joinpath("templates", "react")
 
 ACCOUNT_KINDS = {"identity:sign_in": "signIn", "identity:register": "register"}
@@ -85,6 +85,8 @@ class Project:
     operations: set[tuple[str, str]]
     # Whether a generated backend runs next to this application.
     connected: bool = False
+    # How far elements must move down, in CSS pixels, according to a comparison with the design.
+    shifts: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass
@@ -99,6 +101,10 @@ class PageWriter:
     uses_notice: bool = False
     names: set[str] = field(default_factory=set)
     labelled: set[str] = field(default_factory=set)
+    label_ids: dict[str, str] = field(default_factory=dict)
+    applied_shift: int = 0
+    # Above zero inside rows with several elements next to each other, which do not push each other down.
+    side_by_side: int = 0
     main_heading: str | None = None
     submit: Component | None = None
     form_owner: str | None = None
@@ -220,8 +226,8 @@ class PageWriter:
         content = surround(nodes)
         # A narrow block in the middle, such as a sign-in form with a logo above it, stays together.
         if is_page and is_centered(content, parent):
+            top = self._space(split_rows(nodes)[0], content.top - parent.top, 480)
             inner = self._children(nodes, content)
-            top = spacing(content.top - parent.top)
             return [
                 f'<div className="mx-auto max-w-[{round(content.width)}px] pt-{top}">',
                 *indent(inner),
@@ -232,13 +238,16 @@ class PageWriter:
         previous_bottom = parent.top + extra_top
         for row in split_rows(nodes):
             box = surround(row)
-            margin = spacing(box.top - previous_bottom)
+            margin = self._space(row, box.top - previous_bottom)
             top_class = f"mt-{margin}" if margin else ""
             lines += self._row(row, parent, top_class, is_page)
             previous_bottom = box.bottom
         return lines
 
     def _row(self, row: list[Node], parent: Box, top_class: str, is_page: bool) -> list[str]:
+        # Room for the padding of the page is already there. Small screens have no space to indent.
+        left = surround(row).left - parent.left - (16 if is_page else 0)
+        indentation = f"sm:ml-{spacing(left, 480)}" if left >= 8 else ""
         if len(row) == 1:
             node = row[0]
             is_text = node.component.type in (
@@ -257,7 +266,7 @@ class PageWriter:
                 if is_text or node.box.width >= 0.92 * parent.width
                 else ["w-full", f"max-w-[{round(node.box.width)}px]"]
             )
-            alignment = limit
+            alignment = [*limit, indentation]
             if is_centered(node.box, parent):
                 alignment = (
                     ["text-center"]
@@ -276,14 +285,18 @@ class PageWriter:
                 ]
             return self._node(node, parent, classes(top_class, *alignment))
 
+        top_class = classes(top_class, indentation)
         gap = min(right.box.left - left.box.right for left, right in pairwise(row))
         widest = [node for node in row if node.box.width > 0.2 * parent.width]
         if row[0].component.type == "sidebar":
             side, *rest = row
+            self.side_by_side += 1
             inner = self._children(rest, surround(rest))
+            beside = self._node(side, parent, f"shrink-0 md:w-[{round(side.box.width)}px]")
+            self.side_by_side -= 1
             return [
                 f'<div className="{classes(top_class, "flex flex-col gap-6 md:flex-row")}">',
-                *indent(self._node(side, parent, f"shrink-0 md:w-[{round(side.box.width)}px]")),
+                *indent(beside),
                 *indent(['<div className="min-w-0 grow">', *indent(inner), "</div>"]),
                 "</div>",
             ]
@@ -297,9 +310,29 @@ class PageWriter:
             spread = " justify-between" if reaches_both_sides and gap > 0.1 * parent.width else ""
             layout = f"flex flex-wrap items-center gap-x-{max(2, spacing(gap, 48))} gap-y-2{spread}"
         lines = [f'<div className="{classes(top_class, layout)}">']
+        self.side_by_side += 1
         for node in row:
             lines += indent(self._node(node, node.box, ""))
+        self.side_by_side -= 1
         return [*lines, "</div>"]
+
+    def _space(self, row: list[Node], pixels: float, limit: int = 160) -> int:
+        """
+        The space above a row. After a comparison with the design, it also corrects how far the row was off.
+        Everything below moves along, so only the part that is not corrected yet is added.
+        """
+        steps = spacing(pixels, limit)
+        ids = [
+            identifier
+            for node in row
+            for identifier in (self.label_ids.get(node.component.id), node.component.id)
+        ]
+        wanted = next((self.project.shifts[item] for item in ids if item in self.project.shifts), None)
+        if wanted is None or self.side_by_side > 0:
+            return steps
+        corrected = max(0, steps + round((wanted - self.applied_shift) / 4))
+        self.applied_shift += (corrected - steps) * 4
+        return corrected
 
     def _without_field_labels(self, nodes: list[Node]) -> list[Node]:
         """The label above a field becomes part of the field, so the separate text would repeat it."""
@@ -315,6 +348,7 @@ class PageWriter:
                     and abs(item.box.left - text.box.left) < 24
                 ):
                     labels[item.component.id] = text
+                    self.label_ids[item.component.id] = text.component.id
         self.labelled |= labels.keys()
         used = {text.component.id for text in labels.values()}
         return [
@@ -788,7 +822,10 @@ def find_account_pages(blueprint: Blueprint) -> AccountPages:
 
 
 def generate(
-    blueprint: Blueprint, connected: bool = False, accounts: AccountPages | None = None
+    blueprint: Blueprint,
+    connected: bool = False,
+    accounts: AccountPages | None = None,
+    shifts: dict[str, int] | None = None,
 ) -> dict[str, str]:
     tokens = blueprint.design_system.colors
     project = Project(
@@ -799,6 +836,7 @@ def generate(
         entities={entity.id: entity for entity in blueprint.data_model.entities},
         operations={(item.entity_id, item.action) for item in blueprint.api.operations},
         connected=connected,
+        shifts=shifts or {},
     )
     template = read_tree(TEMPLATE)
     optional = ("data/", "account/", "connected/", "fullstack/")
