@@ -4,7 +4,7 @@ Last updated: 2026-12-26
 
 ## Current milestone
 
-M0 to M4 meet their exit criteria on a developer machine, with the gaps listed below. M5 has not started.
+M0 to M5 meet their exit criteria on a developer machine, with the gaps listed below. M6 has not started.
 
 ## Repository inspection
 
@@ -22,7 +22,7 @@ M0 to M4 meet their exit criteria on a developer machine, with the gaps listed b
 | M2 Visual intelligence | Done, except Figma and live provider checks | Screenshots are analyzed, reviewed and corrected in the browser tests. Neither AI provider has been called for real. |
 | M3 Requirements and Blueprint | Done | Browser tests go from screenshots to an approved, locked Blueprint. Direct SQL changes to approved versions are refused. |
 | M4 Frontend generation | Done | Browser tests go from screenshots to a downloaded ZIP. The ZIP also installs, tests and builds in a clean container without Vilco. |
-| M5 Backend/fullstack generation | Not started | |
+| M5 Backend/fullstack generation | Done | A generated application registers people and saves records in SQL Server inside the sandbox. A downloaded backend also passes its tests in Microsoft's own containers. |
 | M6 QA and repair | Not started | |
 | M7 Production hardening | Not started | |
 | M8 Stack expansion | Not started | |
@@ -38,8 +38,11 @@ M0 to M4 meet their exit criteria on a developer machine, with the gaps listed b
 - Review: correct, accept, reject or add elements; review tokens and navigation; every item shows its evidence
 - Guided questions, requirements with history, and answers that survive a new analysis
 - Blueprints: built from confirmed facts, editable drafts, schema and semantic checks, comparison, immutable approval
-- React projects generated from approved Blueprints, with tokens, routes, forms, lists and tests
+- React applications generated from approved Blueprints, with tokens, routes, forms, lists and tests
+- ASP.NET Core and SQL Server backends with access rules, accounts, validation, migrations, OpenAPI and tests
+- Designed forms and sign-in screens connected to the generated backend
 - Sealed builds: types, lint, tests, production build, page errors, accessibility, and a picture of every page
+- Full-stack builds against a real, empty SQL Server, including using the forms in a browser
 - Quality report with everything that was not checked, and a verified ZIP download
 - Leased background jobs with retry, crash recovery, dependencies and cancellation
 - Transactional outbox, published to RabbitMQ
@@ -54,8 +57,8 @@ Run on 2026-12-26 on Windows 11 with .NET SDK 11.0.101, Node.js 26.15.1 and Pyth
 | `dotnet build Vilco.slnx` | 0 warnings, 0 errors (warnings are errors) |
 | `dotnet format Vilco.slnx --verify-no-changes` | No changes |
 | `dotnet ef migrations has-pending-model-changes` | None |
-| `node scripts/test-services.mjs` | 167 passed, 0 skipped (94 unit, 73 integration) on the Docker services |
-| `ruff check`, `mypy` (strict), `pytest` in `services` | Clean, clean, 66 passed (16 for images and OCR, 19 for the AI adapters, 22 for generation, 9 for the sandbox) |
+| `node scripts/test-services.mjs` | 171 passed, 0 skipped (97 unit, 74 integration) on the Docker services |
+| `ruff check`, `mypy` (strict), `pytest` in `services` | Clean, clean, 80 passed (16 for images and OCR, 19 for the AI adapters, 32 for generation, 13 for the sandboxes) |
 | `npm audit`, `npm run lint`, `npm run build` | 0 vulnerabilities, clean, built |
 | `npm test` | 11 passed |
 | `npm run e2e` | 8 passed (4 flows on desktop and mobile Chromium, with axe WCAG A/AA scans) |
@@ -86,12 +89,16 @@ Smaller gaps:
 - Spacing and shadow tokens are not extracted, and typography has sizes but no font names or weights.
 - Corrections are not carried over to a new analysis.
 - Figma import is not built.
-- Generated projects have no backend, sign-in, search or record editing. Pictures, charts and icons are placeholders.
+- Generated applications have no search, no editing of records in the user interface, no links between records and no
+  roles. Pictures, charts and icons are placeholders.
+- Generated accounts have no email confirmation or password recovery.
+- Full-stack builds need about 5 GB of memory, so only one runs at a time.
 - Generated layouts adapt to the window, but only one screen size was in the design. Phone layouts are a guess.
 - Generated pages are not compared with the design automatically (M6). Users see both side by side.
 - Generated packages are not scanned for known vulnerabilities, because the sandbox has no network.
-- Cancelling does not stop a build that is already in the sandbox. Its result is discarded, within five minutes.
-- Blueprints approved before M4 have no measured colors or field connections, so rebuild them first.
+- Cancelling does not stop a build that is already in the sandbox. Its result is discarded, within ten minutes.
+- Blueprints approved before M4 have no measured colors or field connections, and those approved before M5 have no
+  connected sign-in screens. Rebuild and approve them again first.
 - Questions come from fixed rules. They do not cover updating records, relationships between records, or roles inside
   the generated application.
 - Navigation and other control actions cannot be edited in a Blueprint draft. Change the answers and rebuild.
@@ -115,7 +122,7 @@ See [adr](adr). Two differ from the pack:
 
 ## Next actions
 
-1. M5: ASP.NET Core adapter for the records and operations in a Blueprint, with migrations, tests and OpenAPI.
-2. M5: a sandbox image for .NET with SQL Server, and tests against a real, empty database.
-3. M5: connect the generated React client to the generated API, and generate accounts and access rules.
+1. M6: compare each generated page with its design and report differences by kind.
+2. M6: bounded repairs, at most two per problem, that never weaken tests.
+3. M6: scan generated packages for known vulnerabilities outside the sandbox.
 4. With an AI key: run external analysis on real screens and check quality and cost.

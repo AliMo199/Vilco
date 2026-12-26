@@ -130,7 +130,10 @@ public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator, IG
             "fake-adapter",
             "1.0.0",
             ChangeFiles?.Invoke(files) ?? files,
-            [.. document.Screens.Select(screen => new GeneratedPage(screen.Id, screen.Name, screen.Route!, 1000, 900))]));
+            [.. document.Screens.Select(screen => new GeneratedPage(screen.Id, screen.Name, screen.Route!, 1000, 900))],
+            [],
+            null,
+            ["typecheck", "lint", "test", "build", "pages"]));
     }
 
     public Task<BuildResult> BuildAsync(GeneratedProject project, CancellationToken cancellationToken)
@@ -140,6 +143,7 @@ public sealed class FakeAnalysisServices : IDesignProcessor, IAiOrchestrator, IG
             [.. new[] { "typecheck", "lint", "test", "build", "pages", "accessibility" }
                 .Select(name => new CheckData(name, "passed", 5, ""))],
             [.. project.Pages.Select(page => new CaptureData(page.ScreenId, Samples.Png(page.Width)))],
+            [],
             null,
             null);
         return Task.FromResult(ChangeBuild?.Invoke(result) ?? result);

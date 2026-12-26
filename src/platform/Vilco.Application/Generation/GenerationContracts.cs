@@ -13,11 +13,21 @@ public sealed record GeneratedFile(string Path, string Content);
 
 public sealed record GeneratedPage(string ScreenId, string Name, string Path, int Width, int Height);
 
+public sealed record FlowField(string Name, string Type);
+
+/// <summary>A form that the build fills in with a real browser.</summary>
+public sealed record GeneratedFlow(string Page, string Entity, IReadOnlyList<FlowField> Fields, string? ListPath);
+
+public sealed record GeneratedAccounts(string SignIn, string RegisterPage, bool IsBuiltInRegister);
+
 public sealed record GeneratedProject(
     string AdapterId,
     string AdapterVersion,
     IReadOnlyList<GeneratedFile> Files,
-    IReadOnlyList<GeneratedPage> Pages);
+    IReadOnlyList<GeneratedPage> Pages,
+    IReadOnlyList<GeneratedFlow> Flows,
+    GeneratedAccounts? Accounts,
+    IReadOnlyList<string> ExpectedChecks);
 
 public sealed record CheckData(string Name, string Status, int DurationMs, string Log);
 
@@ -26,6 +36,7 @@ public sealed record CaptureData(string ScreenId, byte[] Png);
 public sealed record BuildResult(
     IReadOnlyList<CheckData> Checks,
     IReadOnlyList<CaptureData> Captures,
+    IReadOnlyList<GeneratedFile> Artifacts,
     string? FailureCode,
     string? FailureMessage);
 
@@ -69,6 +80,27 @@ public static partial class GeneratedFileRules
     /// <summary>Returns the files that seem to contain a credential, for example from text in a screenshot.</summary>
     public static IReadOnlyList<string> FindSecrets(IReadOnlyList<GeneratedFile> files) =>
         [.. files.Where(file => SecretPattern().IsMatch(file.Content)).Select(file => file.Path)];
+
+    /// <summary>
+    /// Adds files that only exist after a build: database migrations and the API description. They come out of the
+    /// sandbox, so only these exact places are accepted, and nothing can be replaced.
+    /// </summary>
+    public static GeneratedProject? AddArtifacts(GeneratedProject project, IReadOnlyList<GeneratedFile> artifacts)
+    {
+        var hasBackend = project.Files.Any(file => file.Path.StartsWith("backend/", StringComparison.Ordinal));
+        var isExpected = artifacts.All(artifact => ArtifactPattern().IsMatch(artifact.Path))
+            && (hasBackend
+                ? artifacts.Count(artifact => artifact.Path.EndsWith(".cs", StringComparison.Ordinal)) == 3
+                    && artifacts.Any(artifact => artifact.Path == "backend/openapi.json")
+                : artifacts.Count == 0);
+        List<GeneratedFile> files = [.. project.Files, .. artifacts];
+        return isExpected && AreSafe(files) && FindSecrets(artifacts).Count == 0
+            ? project with { Files = [.. files.OrderBy(file => file.Path, StringComparer.Ordinal)] }
+            : null;
+    }
+
+    [GeneratedRegex(@"^backend/(openapi\.json|src/App\.Infrastructure/Migrations/[A-Za-z0-9_.]{1,80}\.cs)$")]
+    private static partial Regex ArtifactPattern();
 
     [GeneratedRegex("^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")]
     private static partial Regex PathPattern();
@@ -169,28 +201,40 @@ public static class QualityReports
                 check.DurationMs,
                 check.Log)),
             new("visual_comparison", "not_run", 0, "Pictures were taken but not compared with the design automatically."),
-            new("dependency_scan", "not_run", 0, "The sandbox has no network. Run npm audit before you use the project."),
+            new("dependency_scan", "not_run", 0, "The sandbox has no network. Run npm audit and dotnet list package --vulnerable before you use the project."),
         ];
+        var scope = document.Target.Scope;
+        var hasAccounts = document.Api.Operations.Any(operation => operation.Access != "anonymous")
+            || document.Interactions.Any(interaction =>
+                interaction.TargetId is BlueprintBinding.SignInTarget or BlueprintBinding.RegisterTarget);
         List<string> limitations =
         [
             "Passing these checks does not make the project ready for production. Have a developer review it.",
-            "Signing in and access rules are not generated.",
-            "Pictures, charts and icons are placeholders.",
-            .. document.Quality.Unresolved.Select(item => item.Note),
         ];
-        if (document.Target.Scope == "fullstack")
+        if (scope == "ui")
         {
-            results.Add(new("backend", "not_run", 0, "Vilco does not generate the backend yet."));
-            limitations.Insert(1, "Only the user interface was generated. Data is kept in the browser until a backend is connected.");
+            limitations.Add("There is no backend. Records are kept in the browser, and signing in does not work.");
+        }
+        else if (hasAccounts)
+        {
+            limitations.Add("Accounts work, but email addresses are not confirmed and forgotten passwords cannot be reset yet.");
         }
 
+        if (scope != "backend")
+        {
+            limitations.Add("Pictures, charts and icons are placeholders.");
+        }
+
+        limitations.AddRange(document.Quality.Unresolved.Select(item => item.Note));
         return new QualityReport(
             "1.0",
             nowUtc.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
             $"{generation.AdapterId} {generation.AdapterVersion}",
             document.Version,
             blueprintHash,
-            "Container without network access, Node.js 26, Chromium",
+            scope == "ui"
+                ? "Container without network access, Node.js 26, Chromium"
+                : "Container without network access, .NET 11, SQL Server 2025 Express, Node.js 26, Chromium",
             results,
             limitations);
     }

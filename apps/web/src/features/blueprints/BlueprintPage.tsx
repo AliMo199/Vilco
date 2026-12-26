@@ -479,9 +479,6 @@ function BlueprintEditor({ projectId, detail, canEdit }: { projectId: string; de
               <Button variant="secondary" disabled={isBusy} onClick={() => { revise.mutate(); }}>
                 Create a new draft from this version
               </Button>
-              {version.status === "Approved" && document.target.scope === "fullstack" && (
-                <p className="text-sm text-muted">Vilco generates the user interface for now. The backend comes later.</p>
-              )}
             </>
           )}
         </div>

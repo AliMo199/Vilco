@@ -17,20 +17,64 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any
 
-IMAGE = "vilco-sandbox-react"
 DEADLINE_LABEL = "vilco.sandbox.deadline"
 MAX_OUTPUT_BYTES = 120 * 1024 * 1024
 MAX_ERROR_BYTES = 64 * 1024
 SERVICES = Path(__file__).resolve().parents[3]
-IMAGE_INPUTS = [
+
+
+@dataclass(frozen=True)
+class Limits:
+    seconds: int = 300
+    memory: str = "3g"
+    cpus: str = "2"
+    processes: int = 400
+    work_size: str = "512m"
+    # SQL Server keeps its files here. Other images have no such folder.
+    database_size: str | None = None
+
+
+@dataclass(frozen=True)
+class Profile:
+    """A sandbox image, the files that define it, and what it may use."""
+
+    image: str
+    dockerfile: str
+    inputs: tuple[str, ...]
+    limits: Limits
+
+
+WEB_TEMPLATE = "src/vilco_services/generation/templates/react"
+NET_TEMPLATE = "src/vilco_services/generation/templates/aspnetcore"
+RUNNER = ("sandbox/runner/package.json", "sandbox/runner/package-lock.json", "sandbox/runner/common.mjs")
+WEB_PACKAGES = (f"{WEB_TEMPLATE}/package.json", f"{WEB_TEMPLATE}/package-lock.json")
+
+REACT = Profile(
+    "vilco-sandbox-react",
     "sandbox/react/Dockerfile",
-    "sandbox/react/Dockerfile.dockerignore",
-    "sandbox/react/runner/package.json",
-    "sandbox/react/runner/package-lock.json",
-    "sandbox/react/runner/run.mjs",
-    "src/vilco_services/generation/templates/react/package.json",
-    "src/vilco_services/generation/templates/react/package-lock.json",
-]
+    ("sandbox/react/Dockerfile.dockerignore", "sandbox/runner/react.mjs", *RUNNER, *WEB_PACKAGES),
+    Limits(),
+)
+FULLSTACK = Profile(
+    "vilco-sandbox-fullstack",
+    "sandbox/fullstack/Dockerfile",
+    (
+        "sandbox/fullstack/Dockerfile.dockerignore",
+        "sandbox/runner/fullstack.mjs",
+        *RUNNER,
+        *WEB_PACKAGES,
+        f"{NET_TEMPLATE}/Directory.Packages.props",
+        f"{NET_TEMPLATE}/dotnet-tools.json",
+        f"{NET_TEMPLATE}/src/App.Api/packages.lock.json",
+        f"{NET_TEMPLATE}/tests/App.Tests/packages.lock.json",
+    ),
+    Limits(seconds=600, memory="5g", cpus="4", processes=1000, work_size="1g", database_size="1g"),
+)
+PROFILES = {
+    "react-tailwind": REACT,
+    "react-aspnetcore-sqlserver": FULLSTACK,
+    "aspnetcore-sqlserver": FULLSTACK,
+}
 
 log = logging.getLogger("vilco.sandbox")
 
@@ -41,22 +85,13 @@ class SandboxError(Exception):
         self.code = code
 
 
-@dataclass(frozen=True)
-class Limits:
-    seconds: int = 300
-    memory: str = "3g"
-    cpus: str = "2"
-    processes: int = 400
-    work_size: str = "512m"
-
-
-def image_reference() -> str:
+def image_reference(profile: Profile = REACT) -> str:
     """The tag depends on the image's inputs, so an outdated image is never used by accident."""
     digest = hashlib.sha256()
-    for name in IMAGE_INPUTS:
+    for name in (profile.dockerfile, *profile.inputs):
         digest.update((SERVICES / name).read_bytes().replace(b"\r\n", b"\n"))
         digest.update(b"\0")
-    return f"{IMAGE}:{digest.hexdigest()[:16]}"
+    return f"{profile.image}:{digest.hexdigest()[:16]}"
 
 
 def docker(*arguments: str, timeout: int = 30) -> subprocess.CompletedProcess[str]:
@@ -73,6 +108,7 @@ def docker(*arguments: str, timeout: int = 30) -> subprocess.CompletedProcess[st
 
 def build_command(name: str, image: str, limits: Limits, deadline: int) -> list[str]:
     runtime = os.environ.get("VILCO_SANDBOX_RUNTIME", "")
+    owner = "nosuid,nodev,noexec,uid=10002,gid=10002,mode=0700"
     return [
         "docker",
         "run",
@@ -83,8 +119,9 @@ def build_command(name: str, image: str, limits: Limits, deadline: int) -> list[
         f"--label={DEADLINE_LABEL}={deadline}",
         "--network=none",
         "--read-only",
-        f"--tmpfs=/work:size={limits.work_size},nosuid,nodev,uid=10002,gid=10002,mode=0700",
-        "--tmpfs=/tmp:size=512m,nosuid,nodev,mode=1777",
+        f"--tmpfs=/work:size={limits.work_size},{owner}",
+        "--tmpfs=/tmp:size=512m,nosuid,nodev,noexec,mode=1777",
+        *([f"--tmpfs=/var/opt/mssql:size={limits.database_size},{owner}"] if limits.database_size else []),
         "--user=10002:10002",
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges:true",
@@ -136,9 +173,11 @@ class Reader(threading.Thread):
                 self.content.extend(chunk)
 
 
-def run_project(request: dict[str, Any], limits: Limits | None = None) -> dict[str, Any]:
-    limits = limits or Limits()
-    image = image_reference()
+def run_project(
+    request: dict[str, Any], limits: Limits | None = None, profile: Profile = REACT
+) -> dict[str, Any]:
+    limits = limits or profile.limits
+    image = image_reference(profile)
     try:
         if docker("image", "inspect", image).returncode != 0:
             raise SandboxError("sandbox_missing", "The sandbox image is not built.")

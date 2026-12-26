@@ -238,6 +238,11 @@ public sealed class BlueprintService(
     /// <summary>Follows a renamed field by its label. Fields that were removed lose their connection.</summary>
     private static BlueprintBinding? Rebind(BlueprintBinding? binding, BlueprintDataModel before, BlueprintDataModel after)
     {
+        if (binding?.EntityId == BlueprintBinding.Identity)
+        {
+            return binding;
+        }
+
         var entity = after.Entities.FirstOrDefault(candidate => candidate.Id == binding?.EntityId);
         if (binding?.Field is null || entity is null || entity.Fields.Any(field => field.Name == binding.Field))
         {

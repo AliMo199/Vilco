@@ -1,7 +1,7 @@
 # Vilco
 
 Vilco turns screenshots and design files into a reviewed application blueprint, then into tested source code.
-Today it goes from uploaded screens to a tested React project as a ZIP. It does not generate backends yet. See
+Today it goes from uploaded screens to a tested application as a ZIP: React, ASP.NET Core and SQL Server. See
 [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for what works and what does not yet.
 
 ## Layout
@@ -27,7 +27,8 @@ node scripts/dev.mjs
 ```
 
 Open http://localhost:5173. Generating applications also needs Docker, because generated code is only ever built in a
-sealed container. The setup script builds its image (about 1.6 GB). Run the script again after you start Docker or
+sealed container. The setup script builds two images (about 7 GB together). Give Docker
+at least 6 GB of memory. Run the script again after you start Docker or
 update the project. Everything else works without Docker.
 
 This uses SQL Server LocalDB (Windows), stores files in `.local/objects`, and writes

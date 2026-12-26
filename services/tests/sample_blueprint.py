@@ -208,3 +208,114 @@ def create_blueprint(name: str = "Member desk", label: str = "Your name") -> dic
         },
         "provenance": [],
     }
+
+
+FIELD_TYPES = ["string", "text", "integer", "decimal", "boolean", "date", "datetime", "email", "url"]
+ACTIONS = {
+    "list": ("GET", ""),
+    "get": ("GET", "/{id}"),
+    "create": ("POST", ""),
+    "update": ("PUT", "/{id}"),
+    "delete": ("DELETE", "/{id}"),
+}
+
+
+def create_entity(
+    name: str, fields: list[dict[str, Any]], path: str, access: str, actions: list[str]
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    entity = {"id": f"entity:{name}", "name": name, "label": name, "fields": fields}
+    operations = [
+        {
+            "id": f"entity:{name}:{action}",
+            "entityId": f"entity:{name}",
+            "action": action,
+            "method": ACTIONS[action][0],
+            "path": path + ACTIONS[action][1],
+            "access": access,
+        }
+        for action in actions
+    ]
+    return entity, operations
+
+
+def create_fullstack_blueprint(
+    access: str = "owner", name: str = "Member desk", scope: str = "fullstack"
+) -> dict[str, Any]:
+    """Every field type and operation, a record named like a .NET type, and a designed sign-in screen."""
+    document = create_blueprint(name)
+    document["target"]["scope"] = scope
+    fields = [
+        {
+            "name": f"{kind}Value",
+            "label": f"{name} {kind}",
+            "type": kind,
+            "required": kind in ("string", "integer", "date"),
+        }
+        for kind in FIELD_TYPES
+    ]
+    detail, detail_operations = create_entity("Version", fields, "/api/versions", access, list(ACTIONS))
+    note, note_operations = create_entity(
+        "Company",
+        [{"name": "remark", "label": "Remark", "type": "text", "required": False}],
+        "/api/companies",
+        "anonymous",
+        ["create", "delete"],
+    )
+    document["dataModel"]["entities"] += [detail, note]
+    for operation in document["api"]["operations"]:
+        operation["access"] = access
+    document["api"]["operations"] += detail_operations + note_operations
+
+    boxes = [
+        component(
+            f"c-{index}",
+            "checkbox" if item["type"] == "boolean" else "input",
+            item["label"],
+            (100, 100 + 60 * index, 400, 40),
+            text=None,
+            binding={"entityId": detail["id"], "field": item["name"]},
+        )
+        for index, item in enumerate(fields)
+    ]
+    boxes += [
+        component("c-title", "heading", "New version", (100, 30, 300, 40)),
+        component("c-send", "button", "Save version", (100, 660, 200, 40)),
+        component("d-title", "heading", "Welcome back", (100, 30, 300, 40)),
+        component(
+            "d-mail",
+            "input",
+            "Email",
+            (100, 100, 400, 40),
+            text=None,
+            binding={"entityId": "identity", "field": "email"},
+        ),
+        component(
+            "d-pass",
+            "input",
+            "Password",
+            (100, 160, 400, 40),
+            text=None,
+            binding={"entityId": "identity", "field": "password"},
+        ),
+        component("d-send", "button", "Sign in", (100, 220, 200, 40)),
+    ]
+    for identifier, title, route in (
+        ("c", "New version", "/versions/new"),
+        ("d", "Welcome back", "/welcome"),
+    ):
+        document["screens"].append(
+            {
+                "id": identifier,
+                "name": title,
+                "route": route,
+                "sourceIds": [],
+                "viewport": {"width": 1280, "height": 720},
+                "components": [item["id"] for item in boxes if item["id"][0] == identifier],
+            }
+        )
+    document["components"] += boxes
+    document["interactions"] += [
+        interaction("c-send", "create_record", detail["id"]),
+        interaction("d-send", "submit_form", "identity:sign_in"),
+    ]
+    return document

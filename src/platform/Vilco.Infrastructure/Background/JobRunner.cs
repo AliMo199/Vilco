@@ -14,7 +14,7 @@ namespace Vilco.Infrastructure.Background;
 public sealed partial class JobRunner(IServiceScopeFactory scopes, TimeProvider clock, ILogger<JobRunner> logger)
 {
     // Longer than every handler's timeout, so a running handler never outlives its lease.
-    private static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(16);
 
     private static readonly TimeSpan NotReadyDelay = TimeSpan.FromSeconds(1);
 

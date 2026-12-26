@@ -1,40 +1,33 @@
+import { usesDemoData } from "./config";
 import { entities, type EntityMap, type EntityName } from "./entities";
+import { request } from "./request";
 
-const apiUrl = (import.meta.env.VITE_API_URL as string | undefined) ?? "";
+export type FieldValue = string | number | boolean | null;
 
-/** Without a backend address, records are kept in this browser only. */
-export const usesDemoData = apiUrl === "";
-
-type Values<Name extends EntityName> = Omit<EntityMap[Name], "id">;
+export interface RecordPage<Name extends EntityName> {
+  items: EntityMap[Name][];
+  totalCount: number;
+}
 
 function readDemo<Name extends EntityName>(name: Name): EntityMap[Name][] {
   const stored = localStorage.getItem(`demo:${name}`);
   return stored === null ? [] : (JSON.parse(stored) as EntityMap[Name][]);
 }
 
-function writeDemo<Name extends EntityName>(name: Name, records: EntityMap[Name][]) {
+function writeDemo(name: EntityName, records: object[]) {
   localStorage.setItem(`demo:${name}`, JSON.stringify(records));
 }
 
-async function request(method: string, path: string, body?: unknown): Promise<unknown> {
-  const response = await fetch(`${apiUrl}${path}`, {
-    method,
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  if (!response.ok) {
-    throw new Error(`The server answered with status ${response.status}.`);
+/** Returns the newest 100 records and how many there are in total. */
+export async function listRecords<Name extends EntityName>(name: Name): Promise<RecordPage<Name>> {
+  if (usesDemoData) {
+    const items = readDemo(name);
+    return { items, totalCount: items.length };
   }
-  const text = await response.text();
-  return text === "" ? undefined : JSON.parse(text);
+  return (await request("GET", `${entities[name].path}?pageSize=100`)) as RecordPage<Name>;
 }
 
-export async function listRecords<Name extends EntityName>(name: Name): Promise<EntityMap[Name][]> {
-  return usesDemoData ? readDemo(name) : ((await request("GET", entities[name].path)) as EntityMap[Name][]);
-}
-
-export async function createRecord<Name extends EntityName>(name: Name, values: Values<Name>): Promise<void> {
+export async function createRecord(name: EntityName, values: Record<string, FieldValue>): Promise<void> {
   if (usesDemoData) {
     writeDemo(name, [...readDemo(name), { ...values, id: crypto.randomUUID() }]);
   } else {

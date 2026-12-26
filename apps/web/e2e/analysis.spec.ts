@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { expectAccessible, expectNoSidewaysScroll, register } from "./helpers";
 
 test("screens become an approved blueprint", async ({ page }, testInfo) => {
-  test.setTimeout(240_000);
+  test.setTimeout(480_000);
   // Vilco's own sign-in pages serve as realistic input.
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
@@ -78,6 +78,8 @@ test("screens become an approved blueprint", async ({ page }, testInfo) => {
   await answer(/^Who may use it/, "Signed-in people, who share the same data");
   await answer(/information entered on “Create your account”/, "It is saved as a new record", "Member");
   await answer(/“Create account” on/, "Sends the information entered on the screen");
+  await answer(/information entered on “Sign in”/, "It signs the person in");
+  await answer(/uses “Sign in” on “Sign in”/, "Sends the information entered on the screen");
   await page.reload();
   await expect(question(/^Who may use it/).getByText("Answered", { exact: true })).toBeVisible();
 
@@ -114,9 +116,11 @@ test("screens become an approved blueprint", async ({ page }, testInfo) => {
   const blueprintUrl = page.url();
   await page.getByRole("button", { name: "Generate application" }).click();
   await expect(page.getByRole("heading", { name: "Generated application" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Your project is ready" })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole("heading", { name: "Your project is ready" })).toBeVisible({ timeout: 240_000 });
   await expect(page.getByRole("listitem").filter({ hasText: "Production build" }).getByText("Passed")).toBeVisible();
-  await expect(page.getByRole("listitem").filter({ hasText: "Backend" }).getByText("Not run")).toBeVisible();
+  const integration = page.getByRole("listitem").filter({ hasText: "Screens, backend and database work together" });
+  await expect(integration.getByText("Passed")).toBeVisible();
+  await expect(integration.getByText(/saved one Member through the page/)).toBeVisible();
   await expect(page.getByRole("img", { name: /^The generated page/ })).toHaveCount(2);
   await expectAccessible(page);
   await expectNoSidewaysScroll(page);

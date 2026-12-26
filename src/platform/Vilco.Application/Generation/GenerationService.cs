@@ -74,12 +74,6 @@ public sealed class GenerationService(
             throw new ConflictException("blueprint_not_approved", "Approve this Blueprint version first.");
         }
 
-        var document = await blueprints.ReadAsync(version, cancellationToken);
-        if (document.Target.Scope == "backend")
-        {
-            throw new ConflictException("scope_unsupported", "Vilco cannot generate a backend on its own yet.");
-        }
-
         if (!ProjectStatusTransitions.CanTransition(project.Status, ProjectStatus.Generating))
         {
             throw new ConflictException(

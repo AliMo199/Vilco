@@ -44,7 +44,7 @@ public sealed class GenerationFlowTests : IAsyncLifetime
         Assert.Equal("ExportReady", await StatusAsync(user, project));
         var checks = detail["report"]!["checks"]!.AsArray().ToDictionary(check => Text(check!, "name"), check => Text(check!, "status"));
         Assert.Equal("passed", checks["build"]);
-        Assert.Equal("not_run", checks["backend"]);
+        Assert.Equal("not_run", checks["dependency_scan"]);
         Assert.Equal("not_run", checks["visual_comparison"]);
 
         var link = await user.SendAsync(HttpMethod.Post, $"{job}/archive-link");
@@ -73,13 +73,15 @@ public sealed class GenerationFlowTests : IAsyncLifetime
     [InlineData("not_run")]
     [InlineData("unknown-status")]
     [InlineData("crash")]
+    [InlineData("artifact")]
     public async Task Anything_but_a_complete_pass_blocks_the_download(string problem)
     {
         var (user, project, version) = await CreateApprovedAsync();
         Services.ChangeBuild = result => problem switch
         {
             "missing" => result with { Checks = [.. result.Checks.Where(check => check.Name != "test")] },
-            "crash" => new BuildResult([], [], "sandbox_timeout", "The build was stopped after 300 seconds."),
+            "artifact" => result with { Artifacts = [new GeneratedFile("backend/openapi.json", "{}")] },
+            "crash" => new BuildResult([], [], [], "sandbox_timeout", "The build was stopped after 300 seconds."),
             _ => result with { Checks = [.. result.Checks.Select(check => check.Name == "test" ? check with { Status = problem, Log = "1 test failed" } : check)] },
         };
         var job = await StartAsync(user, project, version);

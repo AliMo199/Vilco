@@ -97,6 +97,14 @@ public sealed class ProjectGeneration
         Stage = GenerationStage.Building;
     }
 
+    /// <summary>Switches to the files that include what only a build can produce.</summary>
+    public void SetBuiltSource(int fileCount, string sourceKey)
+    {
+        EnsureRunning();
+        FileCount = fileCount;
+        SourceKey = sourceKey;
+    }
+
     public void StartPackaging()
     {
         EnsureRunning();

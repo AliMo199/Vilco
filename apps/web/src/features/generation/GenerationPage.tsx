@@ -29,7 +29,11 @@ const checkLabels: Record<string, string> = {
   accessibility: "Accessibility",
   visual_comparison: "Comparison with your design",
   dependency_scan: "Known security problems in packages",
-  backend: "Backend",
+  backend_build: "Backend build",
+  migrations: "Database tables",
+  backend_format: "Backend code style",
+  backend_test: "Backend tests on a real database",
+  integration: "Screens, backend and database work together",
 };
 
 const checkBadges: Record<string, { label: string; tone: "neutral" | "good" | "bad" | "active" }> = {
@@ -69,7 +73,7 @@ function Progress({ generation, canEdit }: { generation: Generation; canEdit: bo
         Step {current + 1} of {stages.length}: {stages[current]?.label}
       </p>
       <progress className="h-2 w-full" value={current} max={stages.length} aria-label="Generation progress" />
-      <p className="text-sm text-muted">This usually takes less than a minute. You can leave this page.</p>
+      <p className="text-sm text-muted">This usually takes one to two minutes. You can leave this page.</p>
       {cancel.isError && <ErrorNotice error={cancel.error} />}
       {canEdit && (
         <Button variant="secondary" disabled={cancel.isPending} onClick={() => { cancel.mutate(); }}>
@@ -153,7 +157,9 @@ function Results({ detail, projectId }: { detail: GenerationDetail; projectId: s
                   <span className="font-medium">{checkLabels[check.name] ?? check.name}</span>
                   <Badge tone={badge.tone}>{badge.label}</Badge>
                 </div>
-                {check.status === "not_run" && <p className="text-muted">{check.detail}</p>}
+                {(check.status === "not_run" || check.name === "integration") && check.status !== "failed" && (
+                  <p className="whitespace-pre-line text-muted">{check.detail}</p>
+                )}
                 {(check.status === "failed" || check.status === "warning") && check.detail !== "" && (
                   <details>
                     <summary className="cursor-pointer">Details</summary>

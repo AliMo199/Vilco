@@ -8,14 +8,14 @@ COPY src/vilco_services/generation/templates/react/package.json src/vilco_servic
 RUN npm ci --ignore-scripts --no-audit --no-fund
 
 WORKDIR /opt/runner
-COPY sandbox/react/runner/package.json sandbox/react/runner/package-lock.json ./
+COPY sandbox/runner/package.json sandbox/runner/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund \
   && node node_modules/playwright/cli.js install --with-deps --only-shell chromium \
   && apt-get install -y --no-install-recommends fonts-inter \
   && rm -rf /var/lib/apt/lists/* /root/.npm
 
-COPY sandbox/react/runner/run.mjs ./
+COPY sandbox/runner/common.mjs sandbox/runner/react.mjs ./
 RUN useradd --uid 10002 --no-create-home --shell /usr/sbin/nologin sandbox
 USER 10002
 WORKDIR /work
-ENTRYPOINT ["node", "/opt/runner/run.mjs"]
+ENTRYPOINT ["node", "/opt/runner/react.mjs"]

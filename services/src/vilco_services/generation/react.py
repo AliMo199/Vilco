@@ -3,17 +3,18 @@
 import json
 from dataclasses import dataclass, field, replace
 from importlib.resources import files
-from importlib.resources.abc import Traversable
 from itertools import pairwise
 
 from .blueprint import Blueprint, Component, Entity, Interaction, Screen
+from .files import read_tree
 from .layout import Box, Node, build_tree, is_centered, pixel_scale, spacing, split_rows, surround
 from .text import html_text, jsx_text, kebab, markdown_text, pascal, ts_string, unique
 
 ADAPTER_ID = "react-tailwind"
-ADAPTER_VERSION = "1.0.0"
+ADAPTER_VERSION = "1.1.0"
 TEMPLATE = files(__package__).joinpath("templates", "react")
 
+ACCOUNT_KINDS = {"identity:sign_in": "signIn", "identity:register": "register"}
 DEFAULT_COLORS = {
     "background": "#ffffff",
     "text": "#0f172a",
@@ -82,6 +83,8 @@ class Project:
     routes: dict[str, str]
     entities: dict[str, Entity]
     operations: set[tuple[str, str]]
+    # Whether a generated backend runs next to this application.
+    connected: bool = False
 
 
 @dataclass
@@ -118,7 +121,11 @@ class PageWriter:
             body = [f'<h1 className="sr-only">{jsx_text(screen.name)}</h1>', *body]
         if self.form_owner == "":
             body = self._wrap_form(body, "")
-        lines = ['<main className="min-h-screen bg-page px-4 pb-10 text-ink">', *indent(body), "</main>"]
+        lines = [
+            '<main className="flow-root min-h-screen bg-page px-4 pb-10 text-ink">',
+            *indent(body),
+            "</main>",
+        ]
         return "\n".join(
             [
                 *self._imports(),
@@ -181,6 +188,10 @@ class PageWriter:
         ):
             self.components.add("RecordForm")
             return [f'<RecordForm entity="{entity.name}"{attributes}>', *indent(body), "</RecordForm>"]
+        account_kind = ACCOUNT_KINDS.get(interaction.target_id or "")
+        if self.project.connected and account_kind and self._has_credentials():
+            self.components.add("AccountForm")
+            return [f'<AccountForm kind="{account_kind}"{attributes}>', *indent(body), "</AccountForm>"]
         self.components.add("PlainForm")
         message = (
             "Search is not connected yet."
@@ -188,6 +199,15 @@ class PageWriter:
             else "This form is not connected yet."
         )
         return [f'<PlainForm message="{message}"{attributes}>', *indent(body), "</PlainForm>"]
+
+    def _has_credentials(self) -> bool:
+        listed = set(self.screen.components)
+        fields = {
+            item.binding.field
+            for item in self.project.blueprint.components
+            if item.id in listed and item.binding and item.binding.entity_id == "identity"
+        }
+        return {"email", "password"} <= fields
 
     # --- layout
 
@@ -451,6 +471,11 @@ class PageWriter:
 
     def _field(self, component: Component, extra: str) -> list[str]:
         definition = None
+        account_field = (
+            component.binding.field
+            if component.binding and component.binding.entity_id == "identity"
+            else None
+        )
         if component.binding is not None:
             entity = self.project.entities.get(component.binding.entity_id)
             definition = (
@@ -461,6 +486,9 @@ class PageWriter:
         if definition is not None and definition.name.lower() not in self.names:
             self.names.add(definition.name.lower())
             name = definition.name
+        elif account_field and account_field.lower() not in self.names:
+            self.names.add(account_field.lower())
+            name = account_field
         else:
             stem = pascal(component.name, "Field")
             name = unique(stem[0].lower() + stem[1:], self.names)
@@ -480,10 +508,15 @@ class PageWriter:
             if definition is None and "password" in component.name.lower():
                 kind = "password"
                 attributes.append('autoComplete="off"')
+            if account_field == "email":
+                kind = "email"
+                attributes.append('autoComplete="username"')
             attributes.append(f'type="{kind}"')
             if step:
                 attributes.append(f'step="{step}"')
-        if definition is not None and definition.required and tag != "CheckField":
+        if (
+            account_field in ("email", "password") or (definition is not None and definition.required)
+        ) and tag != "CheckField":
             attributes.append("required")
         if tag != "CheckField" and component.id not in self.labelled:
             attributes.append("hideLabel")
@@ -700,21 +733,63 @@ def write_notices(lock: str) -> str:
     )
 
 
-def read_template() -> dict[str, str]:
+def write_config(connected: bool, sign_in_path: str | None, next_path: str) -> str:
+    if not connected:
+        return "\n".join(
+            [
+                "/** Address of a backend. Without one, records are kept in this browser only. */",
+                'export const apiUrl: string = (import.meta.env.VITE_API_URL as string | undefined) ?? "";',
+                'export const usesDemoData: boolean = apiUrl === "";',
+                "export const signInPath: string | null = null;",
+                "",
+            ]
+        )
+    return "\n".join(
+        [
+            "/** The backend answers on the same address, below /api. */",
+            'export const apiUrl: string = "";',
+            "export const usesDemoData: boolean = false;",
+            f"export const signInPath: string | null = {json.dumps(sign_in_path)};",
+            f"export const afterSignInPath: string = {json.dumps(next_path)};",
+            "",
+        ]
+    )
+
+
+@dataclass(frozen=True)
+class AccountPages:
+    """Where people sign in and register. A built-in page covers whatever the design leaves out."""
+
+    sign_in: str
+    register: str
+    built_in: str | None
+
+
+def find_account_pages(blueprint: Blueprint) -> AccountPages:
     found: dict[str, str] = {}
+    for screen in blueprint.screens:
+        listed = set(screen.components)
+        fields = {
+            item.binding.field
+            for item in blueprint.components
+            if item.id in listed and item.binding and item.binding.entity_id == "identity"
+        }
+        for interaction in blueprint.interactions:
+            kind = ACCOUNT_KINDS.get(interaction.target_id or "")
+            if kind and interaction.source_component_id in listed and {"email", "password"} <= fields:
+                found.setdefault(kind, screen.route)
+    routes = {screen.route for screen in blueprint.screens}
+    built_in = next(path for path in ("/account", "/your-account", "/app-account") if path not in routes)
+    return AccountPages(
+        found.get("signIn", built_in),
+        found.get("register", built_in),
+        built_in,
+    )
 
-    def visit(directory: Traversable, prefix: str) -> None:
-        for entry in directory.iterdir():
-            if entry.is_dir():
-                visit(entry, f"{prefix}{entry.name}/")
-            else:
-                found[prefix + entry.name] = entry.read_text(encoding="utf-8").replace("\r\n", "\n")
 
-    visit(TEMPLATE, "")
-    return found
-
-
-def generate(blueprint: Blueprint) -> dict[str, str]:
+def generate(
+    blueprint: Blueprint, connected: bool = False, accounts: AccountPages | None = None
+) -> dict[str, str]:
     tokens = blueprint.design_system.colors
     project = Project(
         blueprint=blueprint,
@@ -723,24 +798,46 @@ def generate(blueprint: Blueprint) -> dict[str, str]:
         routes={screen.id: screen.route for screen in blueprint.screens},
         entities={entity.id: entity for entity in blueprint.data_model.entities},
         operations={(item.entity_id, item.action) for item in blueprint.api.operations},
+        connected=connected,
     )
-    template = read_template()
+    template = read_tree(TEMPLATE)
+    optional = ("data/", "account/", "connected/", "fullstack/")
     output = {
         path: content
         for path, content in template.items()
-        if not path.startswith("data/") and path not in ("gitignore", "env.example")
+        if not path.startswith(optional) and path not in ("gitignore", "env.example")
     }
     output[".gitignore"] = template["gitignore"]
     output[".env.example"] = template["env.example"]
-    if project.entities:
-        output |= {
-            path.removeprefix("data/"): content
-            for path, content in template.items()
-            if path.startswith("data/")
-        }
-        output["src/lib/entities.ts"] = write_entities(project)
 
-    used: set[str] = set()
+    def include(folder: str) -> None:
+        output.update(
+            {
+                path.removeprefix(folder): content
+                for path, content in template.items()
+                if path.startswith(folder)
+            }
+        )
+
+    if connected:
+        include("fullstack/")
+        output.pop(".env.example")
+    if project.entities or accounts:
+        include("connected/")
+        account_routes = {accounts.sign_in, accounts.register} if accounts else set()
+        next_path = next(
+            (screen.route for screen in blueprint.screens if screen.route not in account_routes), "/"
+        )
+        output["src/lib/config.ts"] = write_config(
+            connected, accounts.sign_in if accounts else None, next_path
+        )
+    if project.entities:
+        include("data/")
+        output["src/lib/entities.ts"] = write_entities(project)
+    if accounts:
+        include("account/")
+
+    used: set[str] = {"account"} if accounts else set()
     imports, entries = [], []
     for number, screen in enumerate(blueprint.screens, start=1):
         name = unique(pascal(screen.name, f"Screen{number}"), used)
@@ -748,6 +845,11 @@ def generate(blueprint: Blueprint) -> dict[str, str]:
         output[f"src/features/{folder}/{name}Page.tsx"] = PageWriter(project, screen).write(f"{name}Page")
         imports.append(f'import {{ {name}Page }} from "../features/{folder}/{name}Page";')
         entries.append(f'  {{ path: "{screen.route}", name: {ts_string(screen.name)}, Page: {name}Page }},')
+    if accounts and accounts.built_in:
+        imports.append('import { AccountPage as BuiltInAccountPage } from "../features/account/AccountPage";')
+        entries.append(
+            f'  {{ path: "{accounts.built_in}", name: "Your account", Page: BuiltInAccountPage }},'
+        )
     output["src/app/screens.ts"] = "\n".join([*imports, "", "export const screens = [", *entries, "];", ""])
     output["src/styles/index.css"] = write_styles(project)
     output["index.html"] = "\n".join(

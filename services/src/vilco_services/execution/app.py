@@ -13,17 +13,21 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import Field, ValidationError
 
 from ..contracts import Contract
-from ..generation.app import GeneratedFile, PageInfo
+from ..generation.app import AccountInfo, Flow, GeneratedFile, PageInfo
 from ..http import create_app, read_body, required_setting
-from .sandbox import SandboxError, run_project
+from .sandbox import FULLSTACK, PROFILES, SandboxError, run_project
 
-MAX_PARALLEL_RUNS = 2
+# A complete application needs up to 5 GB of memory, so only one is built at a time.
+MAX_WEB_RUNS = 2
+MAX_FULLSTACK_RUNS = 1
 
 
 class RunRequest(Contract):
-    adapter_id: Literal["react-tailwind"]
+    adapter_id: Literal["react-tailwind", "react-aspnetcore-sqlserver", "aspnetcore-sqlserver"]
     files: Annotated[list[GeneratedFile], Field(min_length=1, max_length=1000)]
     pages: Annotated[list[PageInfo], Field(max_length=100)]
+    flows: Annotated[list[Flow], Field(max_length=100, default_factory=list)]
+    accounts: AccountInfo | None = None
 
 
 class Check(Contract):
@@ -41,6 +45,8 @@ class Capture(Contract):
 class RunResult(Contract):
     checks: Annotated[list[Check], Field(max_length=20)]
     captures: Annotated[list[Capture], Field(max_length=100)]
+    # Files that only exist after a build, such as database migrations.
+    artifacts: Annotated[list[GeneratedFile], Field(max_length=20, default_factory=list)]
     failure_code: str | None = None
     failure_message: str | None = None
 
@@ -48,23 +54,27 @@ class RunResult(Contract):
 def create() -> FastAPI:
     logging.basicConfig(level=logging.INFO)
     app = create_app("Vilco execution service", required_setting("VILCO_SERVICE_KEY"))
-    slots = threading.BoundedSemaphore(MAX_PARALLEL_RUNS)
+    web_slots = threading.BoundedSemaphore(MAX_WEB_RUNS)
+    fullstack_slots = threading.BoundedSemaphore(MAX_FULLSTACK_RUNS)
 
     def execute(request: RunRequest) -> RunResult:
-        with slots:
+        profile = PROFILES[request.adapter_id]
+        with fullstack_slots if profile is FULLSTACK else web_slots:
             try:
-                result = run_project(
-                    request.model_dump(mode="json", by_alias=True, include={"files", "pages"})
-                )
+                body = request.model_dump(mode="json", by_alias=True, exclude={"adapter_id"})
+                result = run_project(body, profile=profile)
                 return RunResult.model_validate(result)
             except SandboxError as error:
                 if error.code in ("sandbox_missing", "sandbox_unavailable"):
                     raise HTTPException(status_code=503, detail=str(error)) from error
-                return RunResult(checks=[], captures=[], failure_code=error.code, failure_message=str(error))
+                return RunResult(
+                    checks=[], captures=[], artifacts=[], failure_code=error.code, failure_message=str(error)
+                )
             except ValidationError:
                 return RunResult(
                     checks=[],
                     captures=[],
+                    artifacts=[],
                     failure_code="sandbox_output",
                     failure_message="The build result was not valid.",
                 )

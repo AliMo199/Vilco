@@ -94,6 +94,31 @@ public sealed class BlueprintTests
     }
 
     [Fact]
+    public void Sign_in_screens_are_connected_to_accounts()
+    {
+        var signIn = Screen("Sign in", ("input", "Email address"), ("input", "Password"), ("button", "Continue"));
+        var register = Screen("Join", ("input", "Full name"), ("button", "Create"));
+        var document = Assemble([signIn, register], new()
+        {
+            ["app:kind"] = ("web_app", null),
+            ["app:access"] = (AnswerValues.SignedIn, null),
+            ["form:sign in"] = (AnswerValues.SignIn, null),
+            ["form:join"] = (AnswerValues.Register, null),
+            ["action:button:continue"] = (AnswerValues.SubmitForm, null),
+            ["action:button:create"] = (AnswerValues.SubmitForm, null),
+        });
+
+        Assert.Equal(["identity:sign_in", "identity:register"], document.Interactions.Select(item => item.TargetId));
+        Assert.Equal(
+            ["email", "password", "displayName"],
+            document.Components.Where(item => item.Binding is not null).Select(item => item.Binding!.Field));
+        Assert.Empty(document.DataModel.Entities);
+        var issues = BlueprintRules.FindIssues(document);
+        Assert.DoesNotContain(issues, issue => issue.Severity == IssueSeverity.Error);
+        Assert.Contains("Join", Assert.Single(issues, issue => issue.Code == "account_fields_missing").Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Undecided_behavior_is_allowed_but_stays_visible()
     {
         var document = Assemble([Screen("Home", ("button", "Go"))], new()
@@ -124,6 +149,7 @@ public sealed class BlueprintTests
         { "invalid_name", document => WithEntity(document, entity => entity with { Name = "Task" }) },
         { "invalid_name", document => WithEntity(document, entity => entity with { Name = "A; DROP" }) },
         { "invalid_name", document => WithField(document, item => item with { Name = "id" }) },
+        { "mixed_access", document => document with { Api = new([.. document.Api.Operations, new("extra", document.DataModel.Entities[0].Id, "list", "GET", "/api/customers", "owner")]) } },
         { "invalid_name", document => WithField(document, item => item with { Name = "customer" }) },
         { "invalid_fields", document => WithField(document, item => item with { Type = "blob" }) },
         { "invalid_fields", document => WithEntity(document, entity => entity with { Fields = [] }) },

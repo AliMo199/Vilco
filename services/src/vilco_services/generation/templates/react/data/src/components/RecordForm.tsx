@@ -1,8 +1,10 @@
 import { type ReactNode, type SubmitEvent, useState } from "react";
-import { createRecord, usesDemoData } from "../lib/api";
-import { entities, type EntityMap, type EntityName, type Field } from "../lib/entities";
+import { createRecord, type FieldValue } from "../lib/api";
+import { usesDemoData } from "../lib/config";
+import { entities, type EntityName, type Field } from "../lib/entities";
+import { ErrorMessage } from "./ErrorMessage";
 
-function readValue(field: Field, form: FormData): string | number | boolean | null {
+function readValue(field: Field, form: FormData): FieldValue {
   const raw = form.get(field.name);
   if (field.type === "boolean") {
     return raw !== null;
@@ -11,25 +13,29 @@ function readValue(field: Field, form: FormData): string | number | boolean | nu
   if (text === "") {
     return null;
   }
+  if (field.type === "datetime") {
+    return new Date(text).toISOString();
+  }
   return field.type === "integer" || field.type === "decimal" ? Number(text) : text;
 }
 
 export function RecordForm({ entity, className, children }: { entity: EntityName; className?: string; children: ReactNode }) {
-  const [state, setState] = useState<{ status: "idle" | "saving" | "saved" | "failed"; message: string }>({
-    status: "idle",
-    message: "",
-  });
+  const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [error, setError] = useState<unknown>(null);
+  const { fields } = entities[entity];
 
   async function save(form: HTMLFormElement) {
     const data = new FormData(form);
-    const values = Object.fromEntries(entities[entity].fields.map((field) => [field.name, readValue(field, data)]));
-    setState({ status: "saving", message: "Saving…" });
+    const values = Object.fromEntries(fields.map((field) => [field.name, readValue(field, data)]));
+    setStatus("saving");
+    setError(null);
     try {
-      await createRecord(entity, values as Omit<EntityMap[EntityName], "id">);
+      await createRecord(entity, values);
       form.reset();
-      setState({ status: "saved", message: usesDemoData ? "Saved in this browser only (demo data)." : "Saved." });
-    } catch (error) {
-      setState({ status: "failed", message: error instanceof Error ? error.message : "Saving failed." });
+      setStatus("saved");
+    } catch (failure) {
+      setError(failure);
+      setStatus("idle");
     }
   }
 
@@ -41,12 +47,16 @@ export function RecordForm({ entity, className, children }: { entity: EntityName
         void save(event.currentTarget);
       }}
     >
-      <fieldset disabled={state.status === "saving"} className="contents">
+      <fieldset disabled={status === "saving"} className="contents">
         {children}
       </fieldset>
-      <p role={state.status === "failed" ? "alert" : "status"} className="mt-3 text-sm">
-        {state.message}
+      <p role="status" className="mt-3 text-sm">
+        {status === "saving" && "Saving…"}
+        {status === "saved" && (usesDemoData ? "Saved in this browser only (demo data)." : "Saved.")}
       </p>
+      {error !== null && (
+        <ErrorMessage error={error} labels={Object.fromEntries(fields.map((field) => [field.name, field.label]))} />
+      )}
     </form>
   );
 }

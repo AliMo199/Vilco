@@ -109,7 +109,7 @@ def test_other_formats_are_escaped() -> None:
         lambda document: document["designSystem"]["radii"].update({"radius-1": "1px;}"}),
         lambda document: document["components"][0].update(style={"fill": "url(x)"}),
         lambda document: document["api"]["operations"][0].update(path="/api/${x}"),
-        lambda document: document["target"].update(scope="backend"),
+        lambda document: document["api"]["operations"][0].update(access="everyone"),
         lambda document: document.update(schemaVersion="9.0.0"),
     ],
 )

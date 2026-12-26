@@ -203,7 +203,7 @@ public static class DependencyInjection
         services.AddHttpClient<IExecutionService, ExecutionServiceClient>(client =>
         {
             client.BaseAddress = executionUrl;
-            client.Timeout = TimeSpan.FromMinutes(8);
+            client.Timeout = TimeSpan.FromMinutes(14);
             client.MaxResponseContentBufferSize = maxResponseBytes;
             client.DefaultRequestHeaders.Add(ServiceClient.KeyHeader, key);
         });

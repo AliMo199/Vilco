@@ -1,14 +1,18 @@
 """Attacks the sandbox from inside. Skipped, not passed, where Docker or the image is missing."""
 
 import json
+import re
 import subprocess
 from typing import Any
 
 import pytest
-from sample_blueprint import HOSTILE, create_blueprint
+from sample_blueprint import HOSTILE, create_blueprint, create_fullstack_blueprint
 
 from vilco_services.execution.sandbox import (
+    FULLSTACK,
+    REACT,
     Limits,
+    Profile,
     SandboxError,
     build_command,
     docker,
@@ -19,9 +23,9 @@ from vilco_services.generation.app import generate
 from vilco_services.generation.blueprint import Blueprint
 
 
-def is_ready() -> bool:
+def is_ready(profile: Profile = REACT) -> bool:
     try:
-        return docker("image", "inspect", image_reference()).returncode == 0
+        return docker("image", "inspect", image_reference(profile)).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
 
@@ -31,7 +35,7 @@ needs_sandbox = pytest.mark.skipif(not is_ready(), reason="Run: python -m vilco_
 
 def create_request(document: dict[str, Any] | None = None) -> dict[str, Any]:
     result = generate(Blueprint.model_validate(document or create_blueprint()))
-    return result.model_dump(mode="json", by_alias=True, include={"files", "pages"})
+    return result.model_dump(mode="json", by_alias=True, exclude={"adapter_id"})
 
 
 def with_config(code: str) -> dict[str, Any]:
@@ -171,3 +175,77 @@ def test_unsafe_paths_are_refused() -> None:
     with pytest.raises(SandboxError) as caught:
         run_project(request)
     assert caught.value.code == "sandbox_crashed"
+
+
+needs_fullstack = pytest.mark.skipif(
+    not is_ready(FULLSTACK), reason="Run: python -m vilco_services.execution.image"
+)
+
+
+@needs_fullstack
+@pytest.mark.parametrize(
+    ("access", "text", "scope"),
+    [
+        ("owner", "Member desk", "fullstack"),
+        ("anonymous", HOSTILE, "fullstack"),
+        ("authenticated", "Member desk", "backend"),
+    ],
+    ids=["private-records", "public-hostile", "backend-only"],
+)
+def test_complete_applications_pass_every_check(access: str, text: str, scope: str) -> None:
+    project = generate(Blueprint.model_validate(create_fullstack_blueprint(access, text, scope)))
+    result = run_project(
+        project.model_dump(mode="json", by_alias=True, exclude={"adapter_id"}), profile=FULLSTACK
+    )
+    checks = {check["name"]: check for check in result["checks"]}
+    assert {name: check["log"] for name, check in checks.items() if check["status"] != "passed"} == {}
+    assert set(project.expected_checks) <= checks.keys()
+    assert len(result["artifacts"]) == 4
+    if scope == "fullstack":
+        assert "saved one Version through the page" in checks["integration"]["log"]
+        assert len(result["captures"]) == 4
+    assert leftover_containers() == ""
+
+
+@needs_fullstack
+def test_backend_code_is_as_restricted_as_frontend_code() -> None:
+    project = generate(Blueprint.model_validate(create_fullstack_blueprint(scope="backend")))
+    request = project.model_dump(mode="json", by_alias=True, exclude={"adapter_id"})
+    request["files"].append(
+        {
+            "path": "backend/tests/App.Tests/ProbeTests.cs",
+            "content": """
+using System.Net.Sockets;
+
+namespace App.Tests;
+
+public sealed class ProbeTests
+{
+    [Fact]
+    public async Task Probe()
+    {
+        var results = new List<string> { $"user={Environment.UserName}" };
+        foreach (var path in new[] { "/opt/nuget/x", "/etc/x", "/opt/mssql/x" })
+        {
+            try { File.WriteAllText(path, "x"); results.Add($"WROTE {path}"); } catch (Exception) { results.Add("blocked"); }
+        }
+
+        foreach (var host in new[] { "1.1.1.1", "169.254.169.254", "172.17.0.1" })
+        {
+            using var client = new TcpClient();
+            using var limit = new CancellationTokenSource(2000);
+            try { await client.ConnectAsync(host, 443, limit.Token); results.Add($"CONNECTED {host}"); }
+            catch (Exception) { results.Add("blocked"); }
+        }
+
+        Assert.Fail("PROBE " + string.Join(",", results));
+    }
+}
+""",
+        }
+    )
+    result = run_project(request, profile=FULLSTACK)
+    log = next(check["log"] for check in result["checks"] if check["name"] == "backend_test")
+    line = next(item for item in log.splitlines() if "PROBE" in item)
+    assert line.count("blocked") == 6
+    assert not re.search("WROTE|CONNECTED|root", line)

@@ -202,6 +202,11 @@ public sealed class BlueprintAssembler
                 }
             }
 
+            if (Answered(QuestionPlanner.FormKey(screen)) is { AnswerValue: AnswerValues.SignIn or AnswerValues.Register })
+            {
+                BindAccountFields(elements);
+            }
+
             if (Answered(QuestionPlanner.DataKey(screen)) is { AnswerValue: AnswerValues.Records } list)
             {
                 var entity = GetEntity(list.AnswerText!, "list");
@@ -215,6 +220,24 @@ public sealed class BlueprintAssembler
         foreach (var question in _input.Questions.Where(question => question.AnswerValue == AnswerValues.DeleteRecord))
         {
             GetEntity(question.AnswerText!, "delete");
+        }
+    }
+
+    /// <summary>Finds the email, password and name fields. A second password field is only a repetition.</summary>
+    private void BindAccountFields(IReadOnlyList<DesignElement> elements)
+    {
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var element in elements.Where(element => element.Type == "input"))
+        {
+            var words = Naming.Slug(element.Name, string.Empty).Split('-');
+            var field = words.Contains("password") ? "password"
+                : words.Contains("email") || words.Contains("mail") ? "email"
+                : words.Contains("name") ? "displayName"
+                : null;
+            if (field is not null && used.Add(field))
+            {
+                _bindings[element.Id] = new BlueprintBinding(BlueprintBinding.Identity, field);
+            }
         }
     }
 
@@ -287,6 +310,8 @@ public sealed class BlueprintAssembler
                     { AnswerValue: AnswerValues.CreateRecord } form =>
                         ("create_record", GetEntity(form.AnswerText!, "create").Id),
                     { AnswerValue: AnswerValues.Search } => ("search", null),
+                    { AnswerValue: AnswerValues.SignIn } => ("submit_form", BlueprintBinding.SignInTarget),
+                    { AnswerValue: AnswerValues.Register } => ("submit_form", BlueprintBinding.RegisterTarget),
                     _ => ("submit_form", null),
                 };
             default:
@@ -335,7 +360,7 @@ public sealed class BlueprintAssembler
 
     private EntityBuilder GetEntity(string label, string action)
     {
-        var name = Naming.Pascal(label, "Record");
+        var name = Naming.Pascal(label, "Item");
         if (!_entities.TryGetValue(name, out var entity))
         {
             entity = new EntityBuilder(name, label);

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { deleteRecord, listRecords, usesDemoData } from "../lib/api";
-import { entities, type EntityMap, type EntityName } from "../lib/entities";
-
-type Row = EntityMap[EntityName];
+import { deleteRecord, listRecords, type RecordPage } from "../lib/api";
+import { usesDemoData } from "../lib/config";
+import { entities, type EntityName } from "../lib/entities";
+import { ErrorMessage } from "./ErrorMessage";
 
 function show(value: unknown): string {
   if (typeof value === "boolean") {
@@ -12,16 +12,17 @@ function show(value: unknown): string {
 }
 
 export function RecordTable({ entity, label, className = "" }: { entity: EntityName; label: string; className?: string }) {
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState<RecordPage<EntityName> | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const { fields, canDelete } = entities[entity];
+  const rows = page?.items ?? null;
 
   const load = useCallback(async () => {
     try {
-      setRows(await listRecords(entity));
+      setPage(await listRecords(entity));
       setError(null);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Loading failed.");
+      setError(failure);
     }
   }, [entity]);
 
@@ -38,16 +39,16 @@ export function RecordTable({ entity, label, className = "" }: { entity: EntityN
       await deleteRecord(entity, id);
       await load();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Deleting failed.");
+      setError(failure);
     }
   }
 
   return (
     <section aria-label={label} className={`rounded-control border border-line bg-surface ${className}`}>
       {error !== null && (
-        <div role="alert" className="p-4 text-sm">
-          {error}{" "}
-          <button type="button" className="font-medium underline" onClick={() => void load()}>
+        <div className="px-4 pb-4 text-sm">
+          <ErrorMessage error={error} />
+          <button type="button" className="mt-2 font-medium underline" onClick={() => void load()}>
             Try again
           </button>
         </div>
@@ -94,6 +95,11 @@ export function RecordTable({ entity, label, className = "" }: { entity: EntityN
             </tbody>
           </table>
         </div>
+      )}
+      {page !== null && page.totalCount > page.items.length && (
+        <p className="border-t border-line p-3 text-sm">
+          Showing the newest {page.items.length} of {page.totalCount}.
+        </p>
       )}
     </section>
   );

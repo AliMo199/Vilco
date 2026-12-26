@@ -165,12 +165,9 @@ public sealed class BuildProjectHandler(
         ["blocked"] = CheckStatus.Blocked,
     };
 
-    // A finished build must report all of these. A missing one never counts as passed.
-    private static readonly string[] RequiredChecks = ["typecheck", "lint", "test", "build", "pages"];
-
     public override string JobType => JobTypes.BuildProject;
 
-    public override TimeSpan Timeout => TimeSpan.FromMinutes(9);
+    public override TimeSpan Timeout => TimeSpan.FromMinutes(15);
 
     protected override async Task RunAsync(
         PlatformJob job,
@@ -193,20 +190,31 @@ public sealed class BuildProjectHandler(
             .ToList();
         Database.GenerationChecks.AddRange(checks);
 
+        // A finished build must report every expected check. A missing one never counts as passed.
         var isComplete = result.FailureCode is null
-            && RequiredChecks.All(name => checks.Any(check => check.Name == name && check.Status == CheckStatus.Passed))
+            && source.ExpectedChecks.Count > 0
+            && source.ExpectedChecks.All(name => checks.Any(check => check.Name == name && check.Status == CheckStatus.Passed))
             && checks.All(check => check.Status != CheckStatus.Failed);
         Publish(job, "BuildCompleted", new { generationId = generation.Id, succeeded = isComplete });
         if (!isComplete)
         {
             var failed = checks.Where(check => check.Status == CheckStatus.Failed).Select(check => check.Name);
             generation.Fail(
-                result.FailureMessage ?? $"These checks failed: {string.Join(", ", failed)}.",
+                result.FailureMessage ?? $"Not every check passed. Failed: {string.Join(", ", failed.DefaultIfEmpty("none reported"))}.",
                 NowUtc);
             project.TransitionTo(ProjectStatus.Failed, NowUtc);
             return;
         }
 
+        var finished = GeneratedFileRules.AddArtifacts(source, result.Artifacts)
+            ?? throw new PermanentJobException("unexpected_files", "The build returned files that are not allowed.");
+        var key = Key(generation, project, "source-built.json");
+        await storage.PutAsync(
+            key,
+            new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(finished, AnalysisJson.Options)),
+            "application/json",
+            cancellationToken);
+        generation.SetBuiltSource(finished.Files.Count, key);
         await SaveCapturesAsync(generation, project, source, result.Captures, cancellationToken);
         project.TransitionTo(ProjectStatus.Testing, NowUtc);
         generation.StartPackaging();

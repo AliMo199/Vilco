@@ -97,7 +97,8 @@ class DataModel(Part):
 
 class Operation(Part):
     entity_id: str
-    action: str
+    action: Literal["list", "get", "create", "update", "delete"]
+    access: Literal["anonymous", "authenticated", "owner"]
     path: Annotated[str, Field(pattern=r"^/api/[a-z0-9-]+(/\{id\})?$")]
 
 

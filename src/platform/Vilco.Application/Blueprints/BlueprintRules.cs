@@ -29,11 +29,21 @@ public static partial class BlueprintRules
 
     /// <summary>Generators add these themselves.</summary>
     public static IReadOnlySet<string> ReservedFields { get; } =
-        new HashSet<string>(StringComparer.Ordinal) { "id", "ownerId", "createdAtUtc", "updatedAtUtc", "rowVersion" };
+        new HashSet<string>(StringComparer.Ordinal)
+        {
+            "id", "ownerId", "createdAtUtc", "updatedAtUtc", "rowVersion",
+
+            // Members that every .NET object already has.
+            "equals", "getHashCode", "getType", "toString", "finalize", "memberwiseClone", "referenceEquals",
+        };
 
     private static readonly HashSet<string> ReservedEntities =
     [
         "Object", "String", "Task", "Program", "System", "Type", "Action", "Exception", "Guid", "Entity", "Startup", "Identity",
+
+        // Names that the generated projects use themselves.
+        "App", "AppUser", "Api", "Application", "Domain", "Infrastructure", "Common", "Accounts", "Account", "Endpoints",
+        "Http", "Field", "EntityMap", "EntityName", "EntityInfo", "Record", "Promise", "Array", "Error", "Number", "Boolean",
     ];
 
     private static readonly HashSet<string> FieldTypes =
@@ -257,6 +267,18 @@ public static partial class BlueprintRules
             }
         }
 
+        foreach (var entity in document.DataModel.Entities)
+        {
+            var access = document.Api.Operations
+                .Where(operation => operation.EntityId == entity.Id)
+                .Select(operation => operation.Access)
+                .ToHashSet();
+            if (access.Contains("owner") && access.Count > 1)
+            {
+                issues.Error("mixed_access", entity.Id, $"{entity.Label} is private to its creator, so every action needs that same rule.");
+            }
+        }
+
         CheckBindings(document, issues);
         CheckUnique(document.Api.Operations.Select(operation => operation.Id), "operation", issues);
         var endpoints = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -289,6 +311,7 @@ public static partial class BlueprintRules
     {
         var known = document.DataModel.Entities
             .SelectMany(entity => entity.Fields.Select(field => (entity.Id, (string?)field.Name)).Append((entity.Id, null)))
+            .Concat(BlueprintBinding.IdentityFields.Select(field => (BlueprintBinding.Identity, (string?)field)))
             .ToHashSet();
         var bound = new HashSet<(string, string?)>();
         foreach (var component in document.Components.Where(component => component.Binding is not null))
@@ -298,6 +321,24 @@ public static partial class BlueprintRules
             if (!known.Contains(target))
             {
                 issues.Error("broken_reference", component.Id, $"“{component.Name}” is connected to data that does not exist.");
+            }
+        }
+
+        foreach (var form in document.Interactions.Where(interaction =>
+            interaction.TargetId is BlueprintBinding.SignInTarget or BlueprintBinding.RegisterTarget))
+        {
+            var screenId = document.Components.FirstOrDefault(component => component.Id == form.SourceComponentId)?.ScreenId;
+            var fields = document.Components
+                .Where(component => component.ScreenId == screenId && component.Binding?.EntityId == BlueprintBinding.Identity)
+                .Select(component => component.Binding!.Field)
+                .ToHashSet();
+            if (!fields.IsSupersetOf(["email", "password"]))
+            {
+                var name = document.Screens.FirstOrDefault(screen => screen.Id == screenId)?.Name;
+                issues.Warning(
+                    "account_fields_missing",
+                    form.Id,
+                    $"“{name}” has no recognizable email and password fields, so a standard account page is added instead.");
             }
         }
 

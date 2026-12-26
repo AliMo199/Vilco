@@ -28,7 +28,7 @@ public sealed class ExecutionServiceClient(HttpClient client) : IExecutionServic
         {
             response = await client.PostAsJsonAsync(
                 "v1/runs",
-                new { project.AdapterId, project.Files, project.Pages },
+                new { project.AdapterId, project.Files, project.Pages, project.Flows, project.Accounts },
                 AnalysisJson.Options,
                 cancellationToken);
         }

@@ -69,8 +69,19 @@ public sealed record BlueprintComponent(
     ElementStyle? Style = null,
     BlueprintBinding? Binding = null);
 
-/// <summary>Connects a field to the record field it fills, or a list to the records it shows.</summary>
-public sealed record BlueprintBinding(string EntityId, string? Field);
+/// <summary>
+/// Connects a field to the record field it fills, or a list to the records it shows. The entity "identity" stands for
+/// the account of the person using the application.
+/// </summary>
+public sealed record BlueprintBinding(string EntityId, string? Field)
+{
+    public const string Identity = "identity";
+    public const string SignInTarget = "identity:sign_in";
+    public const string RegisterTarget = "identity:register";
+
+    public static IReadOnlySet<string> IdentityFields { get; } =
+        new HashSet<string>(StringComparer.Ordinal) { "email", "password", "displayName" };
+}
 
 public sealed record BlueprintRoute(string Path, string ScreenId);
 
