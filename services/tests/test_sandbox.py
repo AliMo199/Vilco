@@ -17,6 +17,7 @@ from vilco_services.execution.sandbox import (
     SandboxError,
     build_command,
     docker,
+    fit_cpus,
     image_reference,
     run_project,
 )
@@ -60,6 +61,17 @@ def test_every_restriction_is_on_the_command_line() -> None:
     assert not any(
         part.startswith(("-v", "--volume", "--mount", "--privileged", "-e", "--env")) for part in command
     )
+
+
+@pytest.mark.parametrize(
+    ("available", "expected"), [("2\n", "2"), ("4\n", "4"), ("16\n", "4"), ("0\n", "4"), ("", "4")]
+)
+def test_small_computers_get_fewer_processors(
+    monkeypatch: pytest.MonkeyPatch, available: str, expected: str
+) -> None:
+    answer = subprocess.CompletedProcess(["docker"], 0, stdout=available)
+    monkeypatch.setattr("vilco_services.execution.sandbox.docker", lambda *_: answer)
+    assert fit_cpus(CODE.limits).cpus == expected
 
 
 @needs_sandbox

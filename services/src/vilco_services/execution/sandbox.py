@@ -15,7 +15,7 @@ import threading
 import time
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import IO, Any
 
@@ -135,6 +135,14 @@ def find_cpu() -> str:
     return "arm64" if name == "arm64" else "x64"
 
 
+def fit_cpus(limits: Limits) -> Limits:
+    """Docker refuses to start a container that may use more processors than there are."""
+    available = docker("info", "--format={{.NCPU}}").stdout.strip()
+    if available.isdigit() and 0 < int(available) < float(limits.cpus):
+        return replace(limits, cpus=available)
+    return limits
+
+
 def build_command(
     name: str, image: str, limits: Limits, deadline: int, entrypoint: str | None = None
 ) -> list[str]:
@@ -236,6 +244,7 @@ def run_project(
     try:
         if docker("image", "inspect", image).returncode != 0:
             raise SandboxError("sandbox_missing", "The sandbox image is not built.")
+        limits = fit_cpus(limits)
         remove_expired()
     except (OSError, subprocess.TimeoutExpired) as error:
         raise SandboxError("sandbox_unavailable", "Docker is not available.") from error
