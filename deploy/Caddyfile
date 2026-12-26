@@ -1,0 +1,32 @@
+{$VILCO_DOMAIN} {
+	# An email address for a public certificate, or "internal" for tests.
+	tls {$VILCO_TLS}
+	encode zstd gzip
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+	}
+
+	handle /api/* {
+		request_body {
+			max_size 21MB
+		}
+		reverse_proxy api:8080
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+		header {
+			Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+			Referrer-Policy no-referrer
+			Permissions-Policy "camera=(), geolocation=(), microphone=()"
+			Cache-Control no-cache
+		}
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+	}
+}

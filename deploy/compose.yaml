@@ -1,0 +1,125 @@
+# Runs Vilco on one server. SQL Server, S3 storage, RabbitMQ and mail are separate services that you provide.
+# See docs/operations.md. Settings come from deploy/.env.
+name: vilco-production
+
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true
+  tmpfs: ["/tmp:size=128m,noexec,nosuid"]
+  cap_drop: ["ALL"]
+  security_opt: ["no-new-privileges:true"]
+
+x-api: &api
+  <<: *hardened
+  image: vilco-api
+  environment: &api-environment
+    ConnectionStrings__Vilco: ${VILCO_DATABASE:?}
+    App__PublicUrl: https://${VILCO_DOMAIN:?}
+    Storage__S3__ServiceUrl: ${VILCO_S3_URL:?}
+    Storage__S3__Region: ${VILCO_S3_REGION:-us-east-1}
+    Storage__S3__Bucket: ${VILCO_S3_BUCKET:?}
+    Storage__S3__AccessKey: ${VILCO_S3_ACCESS_KEY:?}
+    Storage__S3__SecretKey: ${VILCO_S3_SECRET_KEY:?}
+    Messaging__RabbitMqUri: ${VILCO_RABBITMQ_URI:?}
+    Email__Provider: Smtp
+    Email__Smtp__Host: ${VILCO_SMTP_HOST:?}
+    Email__Smtp__Port: ${VILCO_SMTP_PORT:-587}
+    Email__Smtp__UserName: ${VILCO_SMTP_USER:-}
+    Email__Smtp__Password: ${VILCO_SMTP_PASSWORD:-}
+    Email__Smtp__From: ${VILCO_SMTP_FROM:?}
+    Services__Key: ${VILCO_SERVICE_KEY:?}
+    Services__DesignProcessorUrl: http://design-processor:8000
+    Services__AiOrchestratorUrl: http://ai-orchestrator:8000
+    Services__GenerationUrl: http://generation-engine:8000
+    # Runs on a server of its own, because it starts containers with generated code.
+    Services__ExecutionUrl: ${VILCO_EXECUTION_URL:?}
+    # Only the web container is in this network, so only it can say who the visitor is.
+    Proxy__TrustedNetworks__0: 172.31.250.0/28
+    OTEL_EXPORTER_OTLP_ENDPOINT: ${VILCO_OTLP_ENDPOINT:-}
+
+x-python: &python
+  <<: *hardened
+  image: vilco-services
+  pids_limit: 128
+  mem_limit: 2g
+  networks: [services]
+  environment:
+    VILCO_SERVICE_KEY: ${VILCO_SERVICE_KEY:?}
+
+services:
+  migrate:
+    <<: *api
+    build:
+      context: ..
+      dockerfile: deploy/api.Dockerfile
+    command: ["migrate"]
+    restart: "no"
+    environment:
+      <<: *api-environment
+      # This login may change tables. The one of the API needs to read and write rows only.
+      ConnectionStrings__Vilco: ${VILCO_MIGRATION_DATABASE:?}
+    networks: [outside]
+
+  api:
+    <<: *api
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - keys:/keys
+    networks: [web, services, outside]
+
+  web:
+    <<: *hardened
+    image: vilco-web
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+    depends_on: [api]
+    cap_add: ["NET_BIND_SERVICE"]
+    environment:
+      VILCO_DOMAIN: ${VILCO_DOMAIN:?}
+      VILCO_TLS: ${VILCO_TLS:?an email address for the certificate}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - certificates:/data
+      - caddy-config:/config
+    networks: [web, outside]
+
+  # Decodes untrusted images. The services network has no way to the internet.
+  design-processor:
+    <<: *python
+    build: ../services
+    command: ["uvicorn", "--factory", "vilco_services.design.app:create", "--host", "0.0.0.0", "--port", "8000"]
+
+  generation-engine:
+    <<: *python
+    depends_on: [design-processor]
+    command: ["uvicorn", "--factory", "vilco_services.generation.app:create", "--host", "0.0.0.0", "--port", "8000"]
+
+  ai-orchestrator:
+    <<: *python
+    depends_on: [design-processor]
+    command: ["uvicorn", "--factory", "vilco_services.ai.app:create", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      VILCO_SERVICE_KEY: ${VILCO_SERVICE_KEY:?}
+      VILCO_AI_PROVIDER: ${VILCO_AI_PROVIDER:-}
+      VILCO_AI_API_KEY: ${VILCO_AI_API_KEY:-}
+    networks: [services, outside]
+
+networks:
+  web:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.250.0/28
+  services:
+    internal: true
+  outside:
+
+volumes:
+  keys:
+  certificates:
+  caddy-config:

@@ -9,6 +9,8 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
 FROM python:3.13-slim
+# Nothing is installed at run time, and pip brings old copies of other packages.
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* && python -m pip uninstall --yes --root-user-action=ignore pip
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin vilco
 COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1

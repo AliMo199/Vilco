@@ -62,6 +62,13 @@ def sign_in(reader: TextReader) -> ScreenObservations:
     return observe(draw_sign_in(), reader)
 
 
+def test_other_formats_are_never_opened() -> None:
+    """scripts/audit-python.mjs accepts a problem in Pillow because of this."""
+    for format_name in ("TIFF", "GIF", "BMP"):
+        with pytest.raises(UndecodableImageError):
+            decode(to_bytes(Image.new("RGB", (20, 20)), format_name))
+
+
 def test_telemetry_of_the_text_reader_is_off() -> None:
     assert os.environ["ORT_DISABLE_TELEMETRY"] == "1"
 

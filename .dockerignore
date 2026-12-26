@@ -1,0 +1,18 @@
+# Everything stays out unless it is listed, so that .env and local data can never end up in an image.
+*
+!.editorconfig
+!Directory.Build.props
+!Directory.Packages.props
+!global.json
+!nuget.config
+!src
+!contracts
+!apps/web
+!deploy/Caddyfile
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report
+**/.env*

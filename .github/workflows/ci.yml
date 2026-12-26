@@ -41,6 +41,9 @@ jobs:
           .venv/bin/mypy
           .venv/bin/pytest -q
 
+      - name: Known problems in Python packages
+        run: node scripts/audit-python.mjs
+
       - name: Start the services
         run: |
           node scripts/init-env.mjs
@@ -73,6 +76,17 @@ jobs:
           password="$(grep '^VILCO_SQL_PASSWORD=' ../../.env | cut -d= -f2)"
           export VILCO_E2E_SQL="Server=127.0.0.1,14330;Database=VilcoE2E;User ID=sa;Password=${password};TrustServerCertificate=true"
           npm run e2e
+      - name: Backup and restore
+        run: |
+          node scripts/backup.mjs create backup
+          node scripts/backup.mjs verify backup
+          rm -rf backup
+
+      - name: Production containers
+        run: |
+          docker compose down
+          node scripts/check-deployment.mjs
+
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
