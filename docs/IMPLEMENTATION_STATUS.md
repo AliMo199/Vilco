@@ -4,7 +4,8 @@ Last updated: 2026-12-26
 
 ## Current milestone
 
-M0 to M6 meet their exit criteria on a developer machine, with the gaps listed below. M7 has not started.
+M0 to M7 meet their exit criteria on a developer machine, with the gaps listed below. M8 has not started. Vilco has not
+been deployed to a real server yet.
 
 ## Repository inspection
 
@@ -24,7 +25,7 @@ M0 to M6 meet their exit criteria on a developer machine, with the gaps listed b
 | M4 Frontend generation | Done | Browser tests go from screenshots to a downloaded ZIP. The ZIP also installs, tests and builds in a clean container without Vilco. |
 | M5 Backend/fullstack generation | Done | A generated application registers people and saves records in SQL Server inside the sandbox. A downloaded backend also passes its tests in Microsoft's own containers. |
 | M6 QA and repair | Done, for layout repairs | Browser tests build two applications, compare them with their designs and repair them. Similarity rose from 47% to 65% on a phone layout and from 61% to 64% on a desktop layout. Failing builds or tests are not repaired. |
-| M7 Production hardening | Not started | |
+| M7 Production hardening | Done locally | The production containers start and pass 17 checks from outside. A destroyed system was restored from a backup with identical files. 50 people at once see 95% of reads in under 50 ms. |
 | M8 Stack expansion | Not started | |
 
 ## Working today
@@ -47,6 +48,11 @@ M0 to M6 meet their exit criteria on a developer machine, with the gaps listed b
 - Repairs of vertical spacing on request, at most two, with every check repeated and the version before kept
 - Lookup of known security problems in all generated packages
 - Quality report with everything that was not checked, and a verified ZIP download
+- Usage and limits for each organization, and rate limits for each person and address
+- Deletion of projects, organizations and accounts, with all files and rows
+- Expiry of old technical records
+- Mail through any SMTP provider
+- Production containers, backups with a tested restore, metrics and traces ([operations.md](operations.md))
 - Leased background jobs with retry, crash recovery, dependencies and cancellation
 - Transactional outbox, published to RabbitMQ
 - Health checks, correlation IDs, Problem Details, OpenAPI (Development only)
@@ -60,11 +66,15 @@ Run on 2026-12-26 on Windows 11 with .NET SDK 11.0.101, Node.js 26.15.1 and Pyth
 | `dotnet build Vilco.slnx` | 0 warnings, 0 errors (warnings are errors) |
 | `dotnet format Vilco.slnx --verify-no-changes` | No changes |
 | `dotnet ef migrations has-pending-model-changes` | None |
-| `node scripts/test-services.mjs` | 186 passed, 0 skipped (103 unit, 83 integration) on the Docker services, four times in a row |
-| `ruff check`, `mypy` (strict), `pytest` in `services` | Clean, clean, 94 passed (17 for images and OCR, 11 for comparing pages, 19 for the AI adapters, 34 for generation, 13 for the sandboxes) |
+| `node scripts/test-services.mjs` | 207 passed, 0 skipped (103 unit, 104 integration) on the Docker services, three times in a row |
+| `ruff check`, `mypy` (strict), `pytest` in `services` | Clean, clean, 95 passed (18 for images and OCR, 11 for comparing pages, 19 for the AI adapters, 34 for generation, 13 for the sandboxes) |
 | `npm audit`, `npm run lint`, `npm run build` | 0 vulnerabilities, clean, built |
-| `npm test` | 13 passed |
-| `npm run e2e` | 8 passed (4 flows on desktop and mobile Chromium, with axe WCAG A/AA scans) |
+| `npm test` | 15 passed |
+| `npm run e2e` | 10 passed (5 flows on desktop and mobile Chromium, with axe WCAG A/AA scans) |
+| `node scripts/check-deployment.mjs` | 17 of 17 checks passed on the production containers |
+| `node scripts/backup.mjs` | Verified, detected a damaged and an incomplete backup, and restored a destroyed system with identical files |
+| `node scripts/load-test.mjs 50 60` | 18,680 requests, no errors, 95% of reads under 50 ms with 50,000 projects in the database |
+| `dotnet list package --vulnerable`, `scripts/audit-python.mjs` | None; one accepted exception for Pillow |
 
 OSV.dev was also queried for real: it knew no problems in the packages of the templates on 2026-12-26.
 
@@ -74,19 +84,24 @@ pages. There is no accuracy benchmark yet.
 
 ## Known limitations
 
-Blocking a production deployment:
+Before a real deployment:
 
-- There is no production email provider, so the API refuses to start outside Development and Testing.
+- Nobody outside this project has reviewed or attacked Vilco. The security tests are its own.
+- An SMTP account, a domain, a database, storage and a second server for the execution service are needed.
+- The encryption of data protection keys is optional and has no test.
+- Caddy, the web server, has 9 known serious problems in its latest image, found on 2026-12-26. 8 need a new Caddy release.
+- 53 serious problems in Debian packages of the Python image have no fix yet.
+- Pillow has one known problem without a fix. Vilco cannot run into it, see `scripts/audit-python.mjs`.
 - There is no malware scanner. Images are re-encoded before use, but the original upload is kept in storage.
-- The design processor's outbound network access is not blocked in `compose.yaml`. Production must block it.
-- Data protection keys need `DataProtection:KeysDirectory` on shared, protected storage. They are not encrypted at rest.
 - The sandbox shares the host's kernel. Unknown users need a stronger runtime on a separate host first ([0008](adr/0008-generation-and-sandbox.md)).
-- The API does not process forwarded headers. Behind a proxy, all users would share one sign-in rate limit.
 
 Smaller gaps:
 
-- Only sign-in, account and add-member requests are rate limited. Uploads are limited per project, not per user.
-- Archived projects cannot be reopened, and organizations and accounts cannot be renamed or deleted.
+- Archived projects cannot be reopened, and organizations and accounts cannot be renamed.
+- People cannot leave an organization by themselves without deleting their account.
+- Limits are the same for every organization. There are no plans, and AI cost is an estimate.
+- Monitoring covers the API and its jobs. The Python services only write logs.
+- The load test runs everything on one computer and does not include builds.
 - RabbitMQ events have no consumers yet, so the broker discards them after accepting them.
 - TypeScript types are written by hand from the API contracts, so they can drift.
 - Local analysis misjudges some elements. For example, it can read a dark label as a link.
@@ -110,8 +125,7 @@ Smaller gaps:
   the generated application.
 - Navigation and other control actions cannot be edited in a Blueprint draft. Change the answers and rebuild.
 - Rebuilding a Blueprint discards edits made in the current draft.
-- Text from a deleted design file remains in existing Blueprint versions.
-- Dispatched outbox messages, finished jobs and audit events are never pruned (M7).
+- Text from a deleted design file remains in existing Blueprint versions until the project is deleted. The app says so.
 
 ## Decisions
 
@@ -123,14 +137,11 @@ See [adr](adr). Two differ from the pack:
 ## Needs a decision from the owner
 
 - **AI provider key.** External analysis is approved and built, but needs a provider choice and an API key.
-- **Email provider**, before any deployment.
-- **Deletion and approved Blueprints**, before M7. Approved versions cannot change, but may contain text from design
-  files that were deleted later.
+- **Limits and retention.** The numbers in [operations.md](operations.md) are assumptions.
+- **SMTP account, domain and hosting**, before any deployment.
 
 ## Next actions
 
-1. M7: quotas and usage for each organization, and rate limits for uploads and generation.
-2. M7: retention and deletion, including organizations, accounts and old records.
-3. M7: backups with a tested restore, metrics and alerts.
-4. M7: security review and load tests.
-5. With an AI key: run external analysis on real screens and check quality and cost.
+1. Deploy to a real server, and let someone else review the security.
+2. M8: more adapters, and changes to existing code. Decide which one is worth the most first.
+3. With an AI key: run external analysis on real screens and check quality and cost.

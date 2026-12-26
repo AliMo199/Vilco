@@ -13,6 +13,7 @@ Today it goes from uploaded screens to a tested application as a ZIP: React, ASP
 | `services` | Python services: design processor, AI orchestrator, generation engine and execution service |
 | `tests` | Backend unit and integration tests |
 | `contracts` | Versioned schemas shared between components |
+| `deploy` | Production containers |
 | `docs` | Status and architecture decisions |
 | `Vilco_AI_Engineering_Pack` | Product specification |
 
@@ -48,6 +49,11 @@ node scripts/dev.mjs --services
 `docker compose down` stops the services. Adding `-v` also deletes their data. `.env` holds the passwords, so if you
 delete it you must also delete the data.
 
+## Run it for others
+
+See [docs/operations.md](docs/operations.md) for deployment, limits, retention, backups and monitoring.
+`node scripts/check-deployment.mjs` tries the production containers on your computer.
+
 ## Use an AI provider
 
 Analysis works without one. To offer an external provider, run `node scripts/init-env.mjs`, then set these in `.env`
@@ -70,6 +76,7 @@ services/.venv/Scripts/python -m pytest services     # bin/python on Linux and m
 npm run lint --prefix apps/web
 npm test --prefix apps/web
 npm run e2e --prefix apps/web          # first run: npx playwright install chromium
+node scripts/load-test.mjs             # speed, against the Docker services
 ```
 
 ## Change the database
