@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Vilco.Application.Common;
+using Vilco.Application.Usage;
 using Vilco.Domain.Organizations;
 using Vilco.Domain.Projects;
 
@@ -43,6 +44,7 @@ public sealed class ProjectService(
     ActivityRecorder activity,
     IRequestContext request,
     IUserDirectory users,
+    UsageService usage,
     TimeProvider clock)
 {
     private DateTime NowUtc => clock.GetUtcNow().UtcDateTime;
@@ -89,6 +91,7 @@ public sealed class ProjectService(
             Validate.OptionalText(input.Description, "description", Project.DescriptionMaxLength),
             Validate.DefinedEnum(input.GenerationScope, "generationScope"),
             NowUtc);
+        await usage.ReserveProjectAsync(input.OrganizationId, cancellationToken);
         database.Projects.Add(project);
         activity.Audit("project.created", "project", project.Id, project.OrganizationId, project.Id);
         await database.SaveChangesAsync(cancellationToken);

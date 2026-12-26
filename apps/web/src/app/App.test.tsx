@@ -236,6 +236,40 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "Improve the match" })).toBeNull();
   });
 
+  it("shows usage and asks for the name before deleting an organization", async () => {
+    const fetchMock = mockApi({
+      ...signedInRoutes("Owner"),
+      "GET /projects": { body: emptyPage },
+      "GET /organizations/o1/usage": {
+        body: {
+          monthStartUtc: "2026-12-01T00:00:00Z",
+          items: [
+            { key: "storage_bytes", used: 1048576, limit: 5242880 },
+            { key: "ai_cost_usd", used: 1.5, limit: 50 },
+            { key: "build_minutes", used: 2.25, limit: null },
+          ],
+        },
+      },
+      "POST /organizations/o1/delete": { status: 202 },
+    });
+    open("/organizations/o1/usage");
+    expect(await screen.findByText("1 MB of 5 MB")).toBeTruthy();
+    expect(screen.getByText("$1.50 of $50.00")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Delete organization" }));
+    await userEvent.type(screen.getByLabelText("Type Acme to confirm"), "Acme");
+    await userEvent.click(screen.getByRole("button", { name: "Delete for good" }));
+    expect(await screen.findByRole("heading", { name: "Projects" })).toBeTruthy();
+    const call = fetchMock.mock.calls.find(([url]) => url.endsWith("/delete"));
+    expect(call?.[1].body).toBe(JSON.stringify({ name: "Acme" }));
+  });
+
+  it("does not let members delete projects", async () => {
+    mockApi(signedInRoutes("Member"));
+    open("/projects/p1");
+    expect(await screen.findByRole("heading", { name: "Storefront" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Delete project" })).toBeNull();
+  });
+
   it("offers a retry when loading fails", async () => {
     mockApi({ ...signedInRoutes("Owner"), "GET /projects": { status: 403, body: { detail: "Not allowed." } } });
     open("/");

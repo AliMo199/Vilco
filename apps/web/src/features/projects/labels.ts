@@ -30,6 +30,7 @@ const actionLabels: Record<string, string> = {
   "project.created": "created the project",
   "project.updated": "edited the project details",
   "project.archived": "archived the project",
+  "project.deleted": "deleted the project",
   "design_asset.uploaded": "uploaded a design file",
   "design_asset.deleted": "deleted a design file",
   "job.cancel_requested": "cancelled a background task",

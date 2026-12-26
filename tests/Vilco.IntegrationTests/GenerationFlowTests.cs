@@ -376,30 +376,6 @@ public sealed class GenerationFlowTests : IAsyncLifetime
         return job;
     }
 
-    private async Task<(TestUser User, Guid Project, string Version)> CreateApprovedAsync()
-    {
-        var user = await _platform.RegisterAsync();
-        var project = await user.CreateProjectAsync();
-        var root = $"/api/v1/projects/{project}";
-        await user.UploadAsync(project, Samples.Png(1000));
-        await _platform.DrainJobsAsync();
-        await user.SendAsync(HttpMethod.Post, $"{root}/analysis", new { mode = "Local" });
-        await Task.Delay(10, Token);
-        await _platform.DrainJobsAsync();
-        foreach (var question in (await user.SendAsync(HttpMethod.Post, $"{root}/questions/refresh")).Json!.AsArray())
-        {
-            await user.SendAsync(
-                HttpMethod.Put,
-                $"{root}/questions/{question!["id"]}/answer",
-                new { rowVersion = Text(question, "rowVersion") });
-        }
-
-        var draft = (await user.SendAsync(HttpMethod.Post, $"{root}/blueprints")).Json!["version"]!;
-        var approval = await user.SendAsync(
-            HttpMethod.Post,
-            $"{root}/blueprints/{draft["id"]}/approve",
-            new { contentHash = Text(draft, "contentHash") });
-        Assert.True(approval.Status == 200, $"returned {approval.Status}: {approval.Json}");
-        return (user, project, Text(draft, "id"));
-    }
+    private Task<(TestUser User, Guid Project, string Version)> CreateApprovedAsync() =>
+        _platform.CreateApprovedProjectAsync();
 }

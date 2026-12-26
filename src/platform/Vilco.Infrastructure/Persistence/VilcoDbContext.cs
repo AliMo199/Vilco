@@ -60,6 +60,8 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
 
     public DbSet<QualityIssue> QualityIssues => Set<QualityIssue>();
 
+    public DbSet<UsageRecord> UsageRecords => Set<UsageRecord>();
+
     public DbSet<PlatformJob> Jobs => Set<PlatformJob>();
 
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
@@ -112,6 +114,7 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
             organization.Property(entity => entity.Name).HasMaxLength(Organization.NameMaxLength);
             organization.Property(entity => entity.ExternalAiProvider).HasMaxLength(40);
             organization.Property(entity => entity.RowVersion).IsRowVersion();
+            organization.HasQueryFilter(entity => entity.DeletedAtUtc == null);
             organization.HasMany(entity => entity.Members)
                 .WithOne()
                 .HasForeignKey(member => member.OrganizationId)
@@ -139,6 +142,10 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
             project.Property(entity => entity.Name).HasMaxLength(Project.NameMaxLength);
             project.Property(entity => entity.Description).HasMaxLength(Project.DescriptionMaxLength);
             project.Property(entity => entity.RowVersion).IsRowVersion();
+
+            // Deleted projects are invisible unless a query asks for them.
+            project.HasQueryFilter(entity => entity.DeletedAtUtc == null);
+            project.HasIndex(entity => entity.DeletedAtUtc).HasFilter("[DeletedAtUtc] IS NOT NULL");
             project.HasIndex(entity => new { entity.OrganizationId, entity.UpdatedAtUtc });
             project.HasOne<Organization>()
                 .WithMany()
@@ -190,6 +197,7 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
             job.HasIndex(entity => entity.IdempotencyKey).IsUnique();
             job.HasIndex(entity => new { entity.Status, entity.AvailableAtUtc });
             job.HasIndex(entity => new { entity.ProjectId, entity.CreatedAtUtc });
+            job.HasIndex(entity => entity.CompletedAtUtc);
             job.HasOne<Project>()
                 .WithMany()
                 .HasForeignKey(entity => entity.ProjectId)
@@ -203,6 +211,16 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
             message.Property(entity => entity.CorrelationId).HasMaxLength(64);
             message.Property(entity => entity.LastError).HasMaxLength(OutboxMessage.LastErrorMaxLength);
             message.HasIndex(entity => entity.NextAttemptAtUtc).HasFilter("[DispatchedAtUtc] IS NULL");
+            message.HasIndex(entity => entity.DispatchedAtUtc);
+        });
+
+        // No foreign keys: what was used stays known after the project is gone.
+        builder.Entity<UsageRecord>(record =>
+        {
+            record.Property(entity => entity.Id).ValueGeneratedNever();
+            record.Property(entity => entity.Operation).HasMaxLength(40);
+            record.Property(entity => entity.EstimatedCostUsd).HasPrecision(12, 6);
+            record.HasIndex(entity => new { entity.OrganizationId, entity.OccurredAtUtc });
         });
 
         // No foreign keys: audit history must survive deletion of the things it describes.
@@ -215,6 +233,7 @@ public sealed class VilcoDbContext(DbContextOptions<VilcoDbContext> options)
             entry.Property(entity => entity.MetadataJson).HasMaxLength(2000);
             entry.HasIndex(entity => new { entity.ProjectId, entity.OccurredAtUtc });
             entry.HasIndex(entity => new { entity.OrganizationId, entity.OccurredAtUtc });
+            entry.HasIndex(entity => entity.OccurredAtUtc);
         });
     }
 

@@ -34,6 +34,12 @@ public sealed class Project
 
     public DateTime? ArchivedAtUtc { get; private set; }
 
+    /// <summary>Set when someone deleted the project. It disappears at once, and a job then removes its content.</summary>
+    public DateTime? DeletedAtUtc { get; private set; }
+
+    /// <summary>Set when nothing but this empty row is left.</summary>
+    public DateTime? PurgedAtUtc { get; private set; }
+
     public DateTime CreatedAtUtc { get; private set; }
 
     public DateTime UpdatedAtUtc { get; private set; }
@@ -84,6 +90,22 @@ public sealed class Project
             ArchivedAtUtc = nowUtc;
         }
     }
+
+    public void MarkDeleted(DateTime nowUtc)
+    {
+        if (ProjectStatusTransitions.IsActive(Status))
+        {
+            throw new DomainRuleException(
+                "project_busy",
+                "Wait until the current work on the project is done, or cancel it. Then delete the project.");
+        }
+
+        Name = "Deleted project";
+        Description = string.Empty;
+        DeletedAtUtc ??= nowUtc;
+    }
+
+    public void MarkPurged(DateTime nowUtc) => PurgedAtUtc = nowUtc;
 
     /// <summary>Checks that design files may be added or removed in the current state.</summary>
     public void EnsureDesignChangeAllowed()

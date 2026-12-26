@@ -310,6 +310,11 @@ export interface ReportScreen {
   differences: { kind: string; severity: string; element: string; message: string }[];
 }
 
+export interface Usage {
+  monthStartUtc: string;
+  items: { key: string; used: number; limit: number | null }[];
+}
+
 export interface Capture {
   id: string;
   screenName: string;

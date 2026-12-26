@@ -173,6 +173,35 @@ public sealed class AnalysisTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Monthly_limit_for_ai_covers_every_project_of_the_organization()
+    {
+        _platform.Quotas = new() { MaxAiCostPerMonthUsd = 1 };
+        try
+        {
+            var (user, project) = await CreateConsentedProjectAsync(1000);
+            Services.AiAnswer = width => Succeeded(width, 1.5m);
+            await StartAsync(user, project, "External");
+            await FinishAsync();
+
+            var usage = (await user.SendAsync(HttpMethod.Get, $"/api/v1/organizations/{user.OrganizationId}/usage")).Json!;
+            var cost = usage["items"]!.AsArray().Single(item => Text(item!, "key") == "ai_cost_usd")!;
+            Assert.Equal((1.5m, 1m), (cost["used"]!.GetValue<decimal>(), cost["limit"]!.GetValue<decimal>()));
+
+            var second = await user.CreateProjectAsync();
+            await user.UploadAsync(second, Samples.Png(1001));
+            await _platform.DrainJobsAsync();
+            Assert.Equal("quota_exceeded", (await TryStartAsync(user, second, "External")).Code);
+            Assert.Equal(1, Services.AiCalls);
+            Assert.Equal(202, (await TryStartAsync(user, second, "Local")).Status);
+            await FinishAsync();
+        }
+        finally
+        {
+            _platform.Quotas = new();
+        }
+    }
+
+    [Fact]
     public async Task Temporary_failures_are_retried_and_finished_stages_are_reused()
     {
         var (user, project) = await CreateConsentedProjectAsync(1000);

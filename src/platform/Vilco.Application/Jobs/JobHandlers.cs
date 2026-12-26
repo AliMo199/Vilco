@@ -12,6 +12,7 @@ public static class JobTypes
 {
     public const string VerifyAsset = "asset.verify";
     public const string PurgeAsset = "asset.purge";
+    public const string PurgeProject = "project.purge";
     public const string AnalyzeScreen = "screen.analyze";
     public const string FinalizeAnalysis = "analysis.finalize";
     public const string WriteFiles = "generation.write";
@@ -166,7 +167,7 @@ public sealed class PurgeAssetHandler(IVilcoDbContext database, IObjectStorage s
             .ToListAsync(cancellationToken);
         var screenIds = screens.ConvertAll(screen => screen.Id);
         var runIds = screens.ConvertAll(screen => screen.RunId);
-        var organizationId = await database.Projects
+        var organizationId = await database.Projects.IgnoreQueryFilters()
             .Where(project => project.Id == asset.ProjectId)
             .Select(project => project.OrganizationId)
             .FirstAsync(cancellationToken);

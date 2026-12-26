@@ -1,11 +1,36 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
-import { Badge, Button, buttonClass, ErrorNotice, Loading, PageHeading } from "../../components/ui";
+import { Badge, Button, buttonClass, ErrorNotice, Loading, PageHeading, TextField } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useOrganizations } from "../../lib/session";
 import { hasRole, type Page, type Project } from "../../lib/types";
 import { formatDate, scopeLabels, statusLabels } from "./labels";
+
+/** For people whose last organization was deleted. */
+function NewOrganization() {
+  const client = useQueryClient();
+  const create = useMutation({
+    mutationFn: (name: string) => api("POST", "/organizations", { name }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["organizations"] }),
+  });
+  return (
+    <form
+      className="max-w-xl space-y-4 rounded-lg border border-line bg-white p-5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        create.mutate(new FormData(event.currentTarget).get("name") as string);
+      }}
+    >
+      <h2 className="font-semibold">Create an organization</h2>
+      {create.isError && <ErrorNotice error={create.error} />}
+      <TextField label="Organization name" name="name" required maxLength={120} hint="Projects belong to an organization." />
+      <Button type="submit" disabled={create.isPending}>
+        Create organization
+      </Button>
+    </form>
+  );
+}
 
 export function DashboardPage() {
   const [page, setPage] = useState(1);
@@ -28,6 +53,7 @@ export function DashboardPage() {
           </Link>
         )}
       </PageHeading>
+      {organizations.data?.length === 0 && <NewOrganization />}
       <label className="inline-flex min-h-10 items-center gap-2 text-sm">
         <input
           type="checkbox"

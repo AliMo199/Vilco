@@ -63,6 +63,12 @@ function AssetCard({ asset, canEdit }: { asset: DesignAsset; canEdit: boolean })
         </div>
         <Badge tone={status.tone}>{status.label}</Badge>
         {remove.isError && <ErrorNotice error={remove.error} />}
+        {confirming && (
+          <p className="text-sm">
+            The file and its analysis are removed. Blueprints and applications made from it keep their text until you delete
+            the project.
+          </p>
+        )}
         {canEdit && (
           <div className="flex flex-wrap gap-2">
             <Button

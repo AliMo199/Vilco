@@ -184,6 +184,8 @@ public sealed class ProjectAndUploadTests(PlatformFixture platform)
 
         public Task DeleteAsync(string key, CancellationToken cancellationToken) => Task.CompletedTask;
 
+        public Task DeletePrefixAsync(string prefix, CancellationToken cancellationToken) => Task.CompletedTask;
+
         public Task CheckAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

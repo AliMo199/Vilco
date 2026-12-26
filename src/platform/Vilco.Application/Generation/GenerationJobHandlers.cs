@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Vilco.Application.Analysis;
 using Vilco.Application.Blueprints;
 using Vilco.Application.Common;
 using Vilco.Application.Jobs;
+using Vilco.Application.Usage;
 using Vilco.Domain.Blueprints;
 using Vilco.Domain.Generation;
 using Vilco.Domain.Jobs;
@@ -161,6 +163,7 @@ public sealed class BuildProjectHandler(
     IExecutionService execution,
     IDesignProcessor processor,
     BlueprintReader blueprints,
+    UsageService usage,
     TimeProvider clock) : GenerationStageHandler(database, clock)
 {
     private static readonly Dictionary<string, CheckStatus> Statuses = new(StringComparer.Ordinal)
@@ -183,7 +186,15 @@ public sealed class BuildProjectHandler(
         CancellationToken cancellationToken)
     {
         var source = await GenerationSource.ReadAsync(storage, generation, cancellationToken);
+        var started = Stopwatch.GetTimestamp();
         var result = await execution.BuildAsync(source, cancellationToken);
+        usage.Record(
+            project.OrganizationId,
+            project.Id,
+            generation.Id,
+            generation.RequestedByUserId,
+            UsageOperations.Build,
+            (long)Math.Ceiling(Stopwatch.GetElapsedTime(started).TotalSeconds));
         var checks = result.Checks
             .Select((check, index) => new GenerationCheck
             {

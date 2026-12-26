@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Vilco.Application.Common;
 using Vilco.Application.Jobs;
+using Vilco.Application.Usage;
 using Vilco.Domain.DesignAssets;
 using Vilco.Domain.Jobs;
 using Vilco.Domain.Organizations;
@@ -41,6 +42,7 @@ public sealed class DesignAssetService(
     IObjectStorage storage,
     IContentLinkService links,
     UploadLimits limits,
+    UsageService usage,
     TimeProvider clock)
 {
     private DateTime NowUtc => clock.GetUtcNow().UtcDateTime;
@@ -83,6 +85,7 @@ public sealed class DesignAssetService(
             }
         }
 
+        await usage.EnsureStorageAsync(project.OrganizationId, content.Length, cancellationToken);
         var assetId = existing?.Id ?? Guid.CreateVersion7();
         var storageKey = $"org/{project.OrganizationId:N}/project/{project.Id:N}/design/{assetId:N}/{Guid.NewGuid():N}";
         content.Position = 0;

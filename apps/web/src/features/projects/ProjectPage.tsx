@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
+import { DeleteForm } from "../../components/DeleteForm";
 import { Badge, Button, ErrorNotice, Loading, Notice, PageHeading } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useOrganizations } from "../../lib/session";
@@ -76,6 +77,8 @@ function ArchiveButton({ project }: { project: Project }) {
 export function ProjectPage() {
   const { projectId = "" } = useParams();
   const [editing, setEditing] = useState(false);
+  const client = useQueryClient();
+  const navigate = useNavigate();
   const organizations = useOrganizations();
   const project = useQuery({
     queryKey: ["project", projectId],
@@ -136,7 +139,26 @@ export function ProjectPage() {
       <BlueprintPanel project={current} />
       <GenerationPanel projectId={current.id} />
       <Activity projectId={current.id} />
-      {!isArchived && hasRole(role, "Admin") && <ArchiveButton project={current} />}
+      {hasRole(role, "Admin") && (
+        <div className="flex flex-wrap items-start gap-3">
+          {!isArchived && <ArchiveButton project={current} />}
+          <DeleteForm
+            heading={`Delete ${current.name}`}
+            buttonLabel="Delete project"
+            field={{ name: "name", label: `Type ${current.name} to confirm` }}
+            onDelete={(name) => api("POST", `/projects/${current.id}/delete`, { name })}
+            onDeleted={async () => {
+              await navigate("/");
+              await client.invalidateQueries({ queryKey: ["projects"] });
+            }}
+          >
+            <p>
+              Its designs, analyses, blueprints and generated applications are removed for everyone. Nobody can bring them
+              back. ZIP files that you downloaded are not affected.
+            </p>
+          </DeleteForm>
+        </div>
+      )}
     </div>
   );
 }

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Vilco.Application.Common;
 using Vilco.Application.Jobs;
+using Vilco.Application.Usage;
 using Vilco.Domain.Analysis;
 using Vilco.Domain.DesignAssets;
 using Vilco.Domain.Jobs;
@@ -112,6 +113,7 @@ public sealed class AnalysisService(
     IAiOrchestrator ai,
     AnalysisLimits limits,
     IEnumerable<IJobHandler> handlers,
+    UsageService usage,
     TimeProvider clock)
 {
     private DateTime NowUtc => clock.GetUtcNow().UtcDateTime;
@@ -184,6 +186,14 @@ public sealed class AnalysisService(
             key,
             request.UserId,
             NowUtc);
+        await usage.ReserveAnalysisAsync(
+            project.OrganizationId,
+            projectId,
+            run.Id,
+            request.UserId,
+            assets.Count,
+            provider is not null,
+            cancellationToken);
         database.AnalysisRuns.Add(run);
         for (var position = 0; position < assets.Count; position++)
         {

@@ -1,11 +1,13 @@
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Net.Http.Headers;
+using Vilco.Api.Http;
 using Vilco.Application.Common;
 using Vilco.Application.DesignAssets;
 using Vilco.Application.Jobs;
 using Vilco.Application.Organizations;
 using Vilco.Application.Projects;
+using Vilco.Application.Usage;
 using Vilco.Domain.DesignAssets;
 
 namespace Vilco.Api.Endpoints;
@@ -38,7 +40,7 @@ public static class WorkspaceEndpoints
         {
             await service.AddMemberAsync(organizationId, input, token);
             return TypedResults.NoContent();
-        }).RequireRateLimiting(AuthEndpoints.RateLimitPolicy).WithName("AddMember");
+        }).RequireRateLimiting(TrafficLimits.AuthPolicy).WithName("AddMember");
         group.MapPut("/{organizationId:guid}/members/{userId:guid}", async (
             Guid organizationId,
             Guid userId,
@@ -58,7 +60,28 @@ public static class WorkspaceEndpoints
             await service.RemoveMemberAsync(organizationId, userId, token);
             return TypedResults.NoContent();
         }).WithName("RemoveMember");
+
+        // Deleting needs the name in the body, so it is a POST.
+        group.MapPost("/{organizationId:guid}/delete", async (
+            Guid organizationId,
+            DeleteRequest input,
+            DeletionService service,
+            CancellationToken token) =>
+        {
+            await service.DeleteOrganizationAsync(organizationId, input, token);
+            return TypedResults.Accepted((string?)null);
+        }).WithName("DeleteOrganization");
     }
+
+    public static void MapUsage(this IEndpointRouteBuilder api) =>
+        api.MapGet("/organizations/{organizationId:guid}/usage", async (
+            Guid organizationId,
+            UsageService service,
+            CancellationToken token) =>
+            TypedResults.Ok(await service.GetAsync(organizationId, token)))
+            .WithTags("Organizations")
+            .RequireAuthorization()
+            .WithName("GetUsage");
 
     public static void MapProjects(this IEndpointRouteBuilder api)
     {
@@ -90,6 +113,15 @@ public static class WorkspaceEndpoints
             ProjectService service,
             CancellationToken token) =>
             TypedResults.Ok(await service.ArchiveAsync(projectId, token))).WithName("ArchiveProject");
+        group.MapPost("/{projectId:guid}/delete", async (
+            Guid projectId,
+            DeleteRequest input,
+            DeletionService service,
+            CancellationToken token) =>
+        {
+            await service.DeleteProjectAsync(projectId, input, token);
+            return TypedResults.Accepted((string?)null);
+        }).WithName("DeleteProject");
         group.MapGet("/{projectId:guid}/activity", async (
             Guid projectId,
             ProjectService service,

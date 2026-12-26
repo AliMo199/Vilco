@@ -16,7 +16,7 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226030114_ProjectInspection";
+    public override string LastMigrationId => "20261226040459_ProductionHardening";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1018,6 +1018,8 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("CompletedAtUtc");
+
                 b.HasIndex("IdempotencyKey")
                     .IsUnique();
 
@@ -1068,6 +1070,8 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("nvarchar(60)");
 
                 b.HasKey("Id");
+
+                b.HasIndex("OccurredAtUtc");
 
                 b.HasIndex("OrganizationId", "OccurredAtUtc");
 
@@ -1122,10 +1126,51 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("DispatchedAtUtc");
+
                 b.HasIndex("NextAttemptAtUtc")
                     .HasFilter("[DispatchedAtUtc] IS NULL");
 
                 b.ToTable("OutboxMessages");
+            });
+
+        modelBuilder.Entity("Vilco.Domain.Operations.UsageRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<decimal>("EstimatedCostUsd")
+                    .HasPrecision(12, 6)
+                    .HasColumnType("decimal(12,6)");
+
+                b.Property<DateTime>("OccurredAtUtc")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("Operation")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("nvarchar(40)");
+
+                b.Property<Guid>("OrganizationId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<long>("Quantity")
+                    .HasColumnType("bigint");
+
+                b.Property<Guid>("SubjectId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid?>("UserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("Id");
+
+                b.HasIndex("OrganizationId", "OccurredAtUtc");
+
+                b.ToTable("UsageRecords");
             });
 
         modelBuilder.Entity("Vilco.Domain.Organizations.Organization", b =>
@@ -1138,6 +1183,9 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid>("CreatedByUserId")
                     .HasColumnType("uniqueidentifier");
+
+                b.Property<DateTime?>("DeletedAtUtc")
+                    .HasColumnType("datetime2");
 
                 b.Property<DateTime?>("ExternalAiConsentAtUtc")
                     .HasColumnType("datetime2");
@@ -1207,6 +1255,9 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("CreatedByUserId")
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<DateTime?>("DeletedAtUtc")
+                    .HasColumnType("datetime2");
+
                 b.Property<string>("Description")
                     .IsRequired()
                     .HasMaxLength(2000)
@@ -1225,6 +1276,9 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("OrganizationId")
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<DateTime?>("PurgedAtUtc")
+                    .HasColumnType("datetime2");
+
                 b.Property<byte[]>("RowVersion")
                     .IsConcurrencyToken()
                     .IsRequired()
@@ -1242,6 +1296,9 @@ partial class VilcoDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("CreatedByUserId");
+
+                b.HasIndex("DeletedAtUtc")
+                    .HasFilter("[DeletedAtUtc] IS NOT NULL");
 
                 b.HasIndex("OrganizationId", "UpdatedAtUtc");
 

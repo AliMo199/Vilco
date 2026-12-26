@@ -76,6 +76,31 @@ public sealed class S3ObjectStorage : IObjectStorage, IDisposable
     public async Task DeleteAsync(string key, CancellationToken cancellationToken) =>
         await _client.DeleteObjectAsync(_options.Bucket, key, cancellationToken);
 
+    public async Task DeletePrefixAsync(string prefix, CancellationToken cancellationToken)
+    {
+        StoragePrefix.Check(prefix);
+        while (true)
+        {
+            // Always the first page, because the objects on it are gone afterwards.
+            var page = await _client.ListObjectsV2Async(
+                new ListObjectsV2Request { BucketName = _options.Bucket, Prefix = prefix },
+                cancellationToken);
+            if (page.S3Objects is not { Count: > 0 } found)
+            {
+                return;
+            }
+
+            await _client.DeleteObjectsAsync(
+                new DeleteObjectsRequest
+                {
+                    BucketName = _options.Bucket,
+                    Objects = found.ConvertAll(item => new KeyVersion { Key = item.Key }),
+                    Quiet = true,
+                },
+                cancellationToken);
+        }
+    }
+
     public async Task CheckAsync(CancellationToken cancellationToken)
     {
         await EnsureBucketAsync(cancellationToken);
@@ -154,6 +179,18 @@ public sealed class LocalObjectStorage(string rootDirectory) : IObjectStorage
         return Task.CompletedTask;
     }
 
+    public Task DeletePrefixAsync(string prefix, CancellationToken cancellationToken)
+    {
+        StoragePrefix.Check(prefix);
+        var directory = Resolve(prefix);
+        if (Directory.Exists(directory))
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+
+        return Task.CompletedTask;
+    }
+
     public Task CheckAsync(CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(_root);
@@ -166,5 +203,17 @@ public sealed class LocalObjectStorage(string rootDirectory) : IObjectStorage
         return path.StartsWith(_root, StringComparison.OrdinalIgnoreCase)
             ? path
             : throw new ArgumentException("The key resolves outside the storage root.", nameof(key));
+    }
+}
+
+internal static class StoragePrefix
+{
+    /// <summary>A short or open prefix would delete the files of other projects.</summary>
+    public static void Check(string prefix)
+    {
+        if (prefix.Length < 40 || !prefix.EndsWith('/'))
+        {
+            throw new ArgumentException("The prefix is not specific enough.", nameof(prefix));
+        }
     }
 }

@@ -18,14 +18,7 @@ public sealed class ExternalServiceTests
     [Fact]
     public async Task S3_storage_round_trips_and_deletes_objects()
     {
-        using var storage = new S3ObjectStorage(new S3Options
-        {
-            ServiceUrl = Setting("VILCO_TEST_S3_URL"),
-            AccessKey = Setting("VILCO_TEST_S3_ACCESS_KEY"),
-            SecretKey = Setting("VILCO_TEST_S3_SECRET_KEY"),
-            Bucket = "vilco-tests",
-            CreateBucket = true,
-        });
+        using var storage = CreateStorage();
         var key = $"org/test/{Guid.NewGuid():N}";
         var content = Samples.Png(padding: 300_000);
 
@@ -42,6 +35,29 @@ public sealed class ExternalServiceTests
         await storage.DeleteAsync(key, Token);
         await storage.DeleteAsync(key, Token);
         Assert.Null(await storage.OpenReadAsync(key, Token));
+    }
+
+    [Fact]
+    public async Task S3_storage_deletes_everything_under_one_prefix_only()
+    {
+        using var storage = CreateStorage();
+        var (deleted, kept) = ($"org/{Guid.NewGuid():N}/project/a/", $"org/{Guid.NewGuid():N}/project/a/");
+        foreach (var key in new[] { $"{deleted}1", $"{deleted}deep/2", $"{kept}1" })
+        {
+            await storage.PutAsync(key, new MemoryStream([1]), "text/plain", Token);
+        }
+
+        await storage.DeletePrefixAsync(deleted, Token);
+        await storage.DeletePrefixAsync(deleted, Token);
+        Assert.Null(await storage.OpenReadAsync($"{deleted}1", Token));
+        Assert.Null(await storage.OpenReadAsync($"{deleted}deep/2", Token));
+        await using (var other = await storage.OpenReadAsync($"{kept}1", Token))
+        {
+            Assert.NotNull(other);
+        }
+
+        await storage.DeletePrefixAsync(kept, Token);
+        await Assert.ThrowsAsync<ArgumentException>(() => storage.DeletePrefixAsync("org/", Token));
     }
 
     [Fact]
@@ -133,6 +149,15 @@ public sealed class ExternalServiceTests
         client.DefaultRequestHeaders.Add(ServiceClient.KeyHeader, Setting("VILCO_TEST_SERVICE_KEY"));
         await orchestrator.GetProviderAsync(Token);
     }
+
+    private static S3ObjectStorage CreateStorage() => new S3ObjectStorage(new S3Options
+    {
+        ServiceUrl = Setting("VILCO_TEST_S3_URL"),
+        AccessKey = Setting("VILCO_TEST_S3_ACCESS_KEY"),
+        SecretKey = Setting("VILCO_TEST_S3_SECRET_KEY"),
+        Bucket = "vilco-tests",
+        CreateBucket = true,
+    });
 
     private static string Setting(string name)
     {

@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Vilco.Application.Common;
 using Vilco.Application.Jobs;
+using Vilco.Application.Usage;
 using Vilco.Domain.Analysis;
 using Vilco.Domain.DesignAssets;
 using Vilco.Domain.Jobs;
@@ -74,6 +75,7 @@ public sealed class AnalyzeScreenHandler(
     IVilcoDbContext database,
     IObjectStorage storage,
     IDesignProcessor processor,
+    UsageService usage,
     IAiOrchestrator ai,
     IModelExecutionLog executionLog,
     AnalysisArtifacts artifacts,
@@ -213,6 +215,15 @@ public sealed class AnalyzeScreenHandler(
         if (spent >= limits.MaxCostPerRunUsd)
         {
             throw new PermanentJobException("budget_exceeded", "This analysis reached its cost limit.");
+        }
+
+        try
+        {
+            await usage.EnsureAiBudgetAsync(organizationId, cancellationToken);
+        }
+        catch (QuotaExceededException exceeded)
+        {
+            throw new PermanentJobException("budget_exceeded", exceeded.Message);
         }
 
         var result = await ai.AnalyzeScreenAsync(image, observations, cancellationToken);

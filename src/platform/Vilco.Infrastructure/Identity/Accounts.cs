@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Vilco.Application.Common;
+using Vilco.Application.Projects;
 using Vilco.Domain.Operations;
 using Vilco.Domain.Organizations;
 using Vilco.Infrastructure.Persistence;
@@ -46,12 +47,15 @@ public sealed record ConfirmEmailRequest(Guid UserId, string? Token);
 
 public sealed record ResetPasswordRequest(Guid UserId, string? Token, string? NewPassword);
 
+public sealed record DeleteAccountRequest(string? Password);
+
 public sealed record AccountDto(Guid Id, string Email, string DisplayName, bool EmailConfirmed);
 
 public sealed class AccountService(
     UserManager<ApplicationUser> users,
     SignInManager<ApplicationUser> signIn,
     VilcoDbContext database,
+    DeletionService deletion,
     IAccountEmailSender email,
     IRequestContext request,
     TimeProvider clock)
@@ -182,6 +186,36 @@ public sealed class AccountService(
         await users.SetLockoutEndDateAsync(user, null);
         Audit("account.password_reset", user.Id);
         await database.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Ends the account. Organizations where nobody else is left go with it. The row stays without personal data,
+    /// because projects and the audit history of others refer to it.
+    /// </summary>
+    public async Task DeleteAsync(DeleteAccountRequest input, CancellationToken cancellationToken)
+    {
+        var password = CheckPasswordLength(input.Password, "password");
+        var user = await users.FindByIdAsync(request.UserId.ToString()) ?? throw new InvalidCredentialsException();
+        if (!(await signIn.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true)).Succeeded)
+        {
+            throw new RequestInvalidException("password", "The password is incorrect.");
+        }
+
+        await deletion.LeaveAllAsync(user.Id, cancellationToken);
+        user.UserName = $"deleted-{user.Id:N}";
+        user.NormalizedUserName = user.UserName.ToUpperInvariant();
+        user.Email = null;
+        user.NormalizedEmail = null;
+        user.EmailConfirmed = false;
+        user.DisplayName = "Deleted user";
+        user.PasswordHash = null;
+
+        // Ends the sessions on other devices.
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
+        user.ConcurrencyStamp = Guid.NewGuid().ToString();
+        Audit("account.deleted", user.Id);
+        await database.SaveChangesAsync(cancellationToken);
+        await signIn.SignOutAsync();
     }
 
     private static AccountDto ToDto(ApplicationUser user) =>

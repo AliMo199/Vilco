@@ -61,6 +61,8 @@ public sealed class Organization
 
     public DateTime? ExternalAiConsentAtUtc { get; private set; }
 
+    public DateTime? DeletedAtUtc { get; private set; }
+
     public byte[] RowVersion { get; private set; } = [];
 
     public IReadOnlyCollection<OrganizationMember> Members => _members;
@@ -116,6 +118,29 @@ public sealed class Organization
         _members.Remove(member);
         Touch(nowUtc);
     }
+
+    /// <summary>For people who remove themselves. It needs no role, but the last owner has to stay.</summary>
+    public void Leave(Guid userId, DateTime nowUtc)
+    {
+        var member = Find(userId);
+        EnsureNotLastOwner(member);
+        _members.Remove(member);
+        Touch(nowUtc);
+    }
+
+    public void MarkDeleted(DateTime nowUtc)
+    {
+        Name = "Deleted organization";
+        _members.Clear();
+        SetExternalAiConsent(null, CreatedByUserId, nowUtc);
+        DeletedAtUtc = nowUtc;
+    }
+
+    /// <summary>
+    /// Marks that the organization uses up part of a limit. Two starts at the same moment then conflict on this row, so
+    /// they cannot both take the last free place.
+    /// </summary>
+    public void ReserveUsage(DateTime nowUtc) => Touch(nowUtc);
 
     /// <summary>Consent names one provider, so switching providers needs new consent.</summary>
     public void SetExternalAiConsent(string? provider, Guid userId, DateTime nowUtc)

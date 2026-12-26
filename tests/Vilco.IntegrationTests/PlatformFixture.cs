@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Vilco.Application.Analysis;
 using Vilco.Application.Generation;
+using Vilco.Application.Usage;
 using Vilco.Infrastructure.Background;
 using Vilco.Infrastructure.Persistence;
 
@@ -39,6 +40,9 @@ public sealed class PlatformFixture : WebApplicationFactory<Program>, IAsyncLife
         $"VilcoTests_{Guid.NewGuid():N}");
 
     public FakeAnalysisServices Analysis { get; } = new();
+
+    /// <summary>Tests can lower a limit for a while.</summary>
+    public QuotaLimits Quotas { get; set; } = new();
 
     public string MailDirectory => Path.Combine(_workDirectory, "mail");
 
@@ -124,6 +128,36 @@ public sealed class PlatformFixture : WebApplicationFactory<Program>, IAsyncLife
         return member;
     }
 
+    /// <summary>A project with one screen and an approved Blueprint, ready to generate.</summary>
+    public async Task<(TestUser User, Guid Project, string Version)> CreateApprovedProjectAsync(TestUser? owner = null)
+    {
+        var user = owner ?? await RegisterAsync();
+        var project = await user.CreateProjectAsync();
+        var root = $"/api/v1/projects/{project}";
+        await user.UploadAsync(project, Samples.Png(1000));
+        await DrainJobsAsync();
+        await user.SendAsync(HttpMethod.Post, $"{root}/analysis", new { mode = "Local" });
+        await Task.Delay(10, Token);
+        await DrainJobsAsync();
+        foreach (var question in (await user.SendAsync(HttpMethod.Post, $"{root}/questions/refresh")).Json!.AsArray())
+        {
+            await user.SendAsync(
+                HttpMethod.Put,
+                $"{root}/questions/{question!["id"]}/answer",
+                new { rowVersion = Text(question, "rowVersion") });
+        }
+
+        var draft = (await user.SendAsync(HttpMethod.Post, $"{root}/blueprints")).Json!["version"]!;
+        var approval = await user.SendAsync(
+            HttpMethod.Post,
+            $"{root}/blueprints/{draft["id"]}/approve",
+            new { contentHash = Text(draft, "contentHash") });
+        Assert.True(approval.Status == 200, $"returned {approval.Status}: {approval.Json}");
+        return (user, project, Text(draft, "id"));
+    }
+
+    private static string Text(JsonNode node, string field) => node[field]?.ToString() ?? string.Empty;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -144,6 +178,8 @@ public sealed class PlatformFixture : WebApplicationFactory<Program>, IAsyncLife
         builder.UseSetting("Logging:LogLevel:Microsoft.AspNetCore", "None");
         builder.UseSetting("Logging:LogLevel:Microsoft.EntityFrameworkCore", "None");
         builder.UseSetting("RateLimits:AuthPerMinute", "100000");
+        builder.UseSetting("RateLimits:StartsPerMinute", "100000");
+        builder.UseSetting("RateLimits:RequestsPerMinute", "100000");
         builder.UseSetting("Uploads:MaxFileBytes", "1048576");
         builder.ConfigureTestServices(services =>
         {
@@ -152,6 +188,7 @@ public sealed class PlatformFixture : WebApplicationFactory<Program>, IAsyncLife
             services.AddSingleton<IGenerationEngine>(Analysis);
             services.AddSingleton<IExecutionService>(Analysis);
             services.AddSingleton<IDependencyScanner>(Analysis);
+            services.AddTransient(_ => Quotas);
         });
     }
 }

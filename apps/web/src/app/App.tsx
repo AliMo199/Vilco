@@ -8,11 +8,13 @@ import {
   RegisterPage,
   ResetPasswordPage,
 } from "../features/auth/AuthPages";
+import { AccountPage } from "../features/auth/AccountPage";
 import { AnalysisPage } from "../features/analysis/AnalysisPage";
 import { BlueprintPage } from "../features/blueprints/BlueprintPage";
 import { QuestionsPage } from "../features/blueprints/QuestionsPage";
 import { GenerationPage } from "../features/generation/GenerationPage";
 import { MembersPage } from "../features/organizations/MembersPage";
+import { UsagePage } from "../features/organizations/UsagePage";
 import { DashboardPage } from "../features/projects/DashboardPage";
 import { NewProjectPage } from "../features/projects/ProjectForm";
 import { ProjectPage } from "../features/projects/ProjectPage";
@@ -71,7 +73,9 @@ function AppShell({ account }: { account: Account }) {
                 {organization.name} members
               </Link>
             ))}
-            <span className="text-muted">{account.displayName}</span>
+            <Link to="/account" className="py-2 text-muted hover:underline" aria-label={`Your account, ${account.displayName}`}>
+              {account.displayName}
+            </Link>
             <Button variant="secondary" disabled={logout.isPending} onClick={() => { logout.mutate(); }}>
               Sign out
             </Button>
@@ -124,6 +128,8 @@ export function App() {
         <Route path="/projects/:projectId/blueprints/:versionId" element={<BlueprintPage />} />
         <Route path="/projects/:projectId/generations/:generationId" element={<GenerationPage />} />
         <Route path="/organizations/:organizationId/members" element={<MembersPage />} />
+        <Route path="/organizations/:organizationId/usage" element={<UsagePage />} />
+        <Route path="/account" element={<AccountPage />} />
         <Route path="*" element={<PageHeading title="Page not found" />} />
       </Route>
     </Routes>

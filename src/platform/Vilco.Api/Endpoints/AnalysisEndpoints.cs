@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Vilco.Api.Http;
 using Vilco.Application.Analysis;
 
 namespace Vilco.Api.Endpoints;
@@ -34,7 +35,7 @@ public static class AnalysisEndpoints
         {
             var run = await service.StartAsync(projectId, input, idempotencyKey, token);
             return TypedResults.Accepted($"/api/v1/projects/{projectId}/analysis/{run.Id}", run);
-        }).WithName("StartAnalysis");
+        }).RequireRateLimiting(TrafficLimits.StartPolicy).WithName("StartAnalysis");
         group.MapGet("/", async (
             Guid projectId,
             AnalysisService service,

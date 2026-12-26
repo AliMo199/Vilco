@@ -3,8 +3,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Vilco.Application.Common;
+using Vilco.Application.Usage;
 using Vilco.Domain.Common;
 using Vilco.Infrastructure.Identity;
+using Vilco.Infrastructure.Observability;
 
 namespace Vilco.Api.Http;
 
@@ -27,6 +29,10 @@ public sealed partial class FailureHandler(IProblemDetailsService problems, ILog
         if (status == StatusCodes.Status500InternalServerError)
         {
             LogUnhandled(exception);
+        }
+        else if (exception is QuotaExceededException exceeded)
+        {
+            Telemetry.QuotaRejected(exceeded.Quota);
         }
 
         ProblemDetails problem = exception is RequestInvalidException invalid
@@ -53,6 +59,7 @@ public sealed partial class FailureHandler(IProblemDetailsService problems, ILog
             (StatusCodes.Status413PayloadTooLarge, failure.Code, failure.Message),
         UploadRejectedException failure =>
             (StatusCodes.Status415UnsupportedMediaType, failure.Code, failure.Message),
+        QuotaExceededException failure => (StatusCodes.Status409Conflict, failure.Code, failure.Message),
         ConflictException failure => (StatusCodes.Status409Conflict, failure.Code, failure.Message),
         DomainRuleException { Code: "role_not_permitted" } failure =>
             (StatusCodes.Status403Forbidden, failure.Code, failure.Message),

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Vilco.Application.Blueprints;
 using Vilco.Application.Common;
 using Vilco.Application.Jobs;
+using Vilco.Application.Usage;
 using Vilco.Domain.Blueprints;
 using Vilco.Domain.Generation;
 using Vilco.Domain.Jobs;
@@ -50,6 +51,7 @@ public sealed class GenerationService(
     BlueprintReader blueprints,
     IContentLinkService links,
     IEnumerable<IJobHandler> handlers,
+    UsageService usage,
     TimeProvider clock)
 {
     private DateTime NowUtc => clock.GetUtcNow().UtcDateTime;
@@ -95,6 +97,7 @@ public sealed class GenerationService(
 
         project.TransitionTo(ProjectStatus.Generating, NowUtc);
         var generation = ProjectGeneration.Start(projectId, version.Id, key, request.UserId, NowUtc);
+        await usage.ReserveGenerationAsync(project.OrganizationId, generation, cancellationToken);
         var job = Enqueue(generation);
         activity.Audit(
             "generation.started",
@@ -133,6 +136,7 @@ public sealed class GenerationService(
             $"repair:{generationId:N}:{repairs.Count + 1}",
             request.UserId,
             NowUtc);
+        await usage.ReserveGenerationAsync(project.OrganizationId, repair, cancellationToken);
         var job = Enqueue(repair);
         activity.Audit(
             "generation.repair_started",

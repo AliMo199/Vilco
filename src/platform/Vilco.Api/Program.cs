@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -60,21 +59,12 @@ builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdent
 builder.Services.AddAuthorizationBuilder().SetFallbackPolicy(
     new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
-builder.Services.AddRateLimiter(options =>
-{
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    var authPerMinute = builder.Configuration.GetValue("RateLimits:AuthPerMinute", 20);
-    options.AddPolicy(AuthEndpoints.RateLimitPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = authPerMinute,
-            Window = TimeSpan.FromMinutes(1),
-        }));
-});
+builder.Services.AddTrustedProxies(builder.Configuration);
+builder.Services.AddTrafficLimits(builder.Configuration);
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
 app.UseRequestLogging();
 app.UseSecurityHeaders();
 app.UseExceptionHandler();
@@ -87,8 +77,10 @@ if (!isLocal)
 
 app.UseRouting();
 app.UseClientHeaderCheck();
-app.UseRateLimiter();
 app.UseAuthentication();
+
+// After authentication, because signed-in people are counted by account.
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
@@ -102,6 +94,7 @@ if (isLocal)
 var api = app.MapGroup("/api/v1");
 api.MapAuth();
 api.MapOrganizations();
+api.MapUsage();
 api.MapProjects();
 api.MapDesignAssets();
 api.MapAnalysis();
@@ -109,10 +102,17 @@ api.MapRequirements();
 api.MapBlueprints();
 api.MapGeneration();
 
-if (app.Configuration.GetValue("Database:MigrateOnStartup", false))
+// "migrate" is a deployment step of its own, so that the running API needs no rights to change tables.
+var isMigration = args.Contains("migrate");
+if (isMigration || app.Configuration.GetValue("Database:MigrateOnStartup", false))
 {
     await using var scope = app.Services.CreateAsyncScope();
     await scope.ServiceProvider.GetRequiredService<VilcoDbContext>().Database.MigrateAsync();
+}
+
+if (isMigration)
+{
+    return;
 }
 
 await app.RunAsync();

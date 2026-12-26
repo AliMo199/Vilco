@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Vilco.Api.Http;
 using Vilco.Application.Common;
 using Vilco.Application.Generation;
 
@@ -20,7 +21,7 @@ public static class GenerationEndpoints
         {
             var created = await service.StartAsync(projectId, input, idempotencyKey, token);
             return TypedResults.Accepted($"/api/v1/generation-jobs/{created.Id}", created);
-        }).WithName("StartGeneration");
+        }).RequireRateLimiting(TrafficLimits.StartPolicy).WithName("StartGeneration");
         project.MapGet("/", async (
             Guid projectId,
             GenerationService service,
@@ -59,6 +60,6 @@ public static class GenerationEndpoints
         {
             var created = await service.StartRepairAsync(generationId, token);
             return TypedResults.Accepted($"/api/v1/generation-jobs/{created.Id}", created);
-        }).WithName("StartRepair");
+        }).RequireRateLimiting(TrafficLimits.StartPolicy).WithName("StartRepair");
     }
 }

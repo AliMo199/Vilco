@@ -2,7 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Vilco.Application.Jobs;
+using Vilco.Domain.Generation;
 using Vilco.Domain.Jobs;
+using Vilco.Infrastructure.Observability;
 using Vilco.Infrastructure.Persistence;
 
 namespace Vilco.Infrastructure.Background;
@@ -33,6 +35,8 @@ public sealed partial class JobRunner(IServiceScopeFactory scopes, TimeProvider 
         }
 
         var job = await database.Jobs.FirstAsync(candidate => candidate.Id == jobId, cancellationToken);
+        using var trace = Telemetry.Source.StartActivity($"job {job.Type}");
+        trace?.SetTag("vilco.job_id", job.Id).SetTag("vilco.correlation_id", job.CorrelationId);
         using var logScope = logger.BeginScope(new Dictionary<string, object>
         {
             ["JobId"] = job.Id,
@@ -66,7 +70,7 @@ public sealed partial class JobRunner(IServiceScopeFactory scopes, TimeProvider 
                 await handler.OnAbandonedAsync(job, cancellationToken);
             }
 
-            await database.SaveChangesAsync(cancellationToken);
+            await SaveAsync(database, job, cancellationToken);
             LogFinished(job.Type, job.Status);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
@@ -147,7 +151,21 @@ public sealed partial class JobRunner(IServiceScopeFactory scopes, TimeProvider 
             await handler.OnAbandonedAsync(job, cancellationToken);
         }
 
+        await SaveAsync(database, job, cancellationToken);
+    }
+
+    private static async Task SaveAsync(VilcoDbContext database, PlatformJob job, CancellationToken cancellationToken)
+    {
+        var generations = database.ChangeTracker.Entries<ProjectGeneration>()
+            .Where(entry => entry.Property(generation => generation.Status).IsModified)
+            .Select(entry => entry.Entity.Status)
+            .ToList();
         await database.SaveChangesAsync(cancellationToken);
+        generations.ForEach(Telemetry.GenerationFinished);
+        if (job is { IsTerminal: true, CompletedAtUtc: { } completed })
+        {
+            Telemetry.JobFinished(job.Type, job.Status, completed - (job.StartedAtUtc ?? completed));
+        }
     }
 
     private static TimeSpan RetryDelay(int attempt)

@@ -1,15 +1,14 @@
 using Microsoft.AspNetCore.Http.HttpResults;
+using Vilco.Api.Http;
 using Vilco.Infrastructure.Identity;
 
 namespace Vilco.Api.Endpoints;
 
 public static class AuthEndpoints
 {
-    public const string RateLimitPolicy = "auth";
-
     public static void MapAuth(this IEndpointRouteBuilder api)
     {
-        var anonymous = api.MapGroup("/auth").WithTags("Auth").AllowAnonymous().RequireRateLimiting(RateLimitPolicy);
+        var anonymous = api.MapGroup("/auth").WithTags("Auth").AllowAnonymous().RequireRateLimiting(TrafficLimits.AuthPolicy);
         anonymous.MapPost("/register", async (RegisterRequest input, AccountService accounts, CancellationToken token) =>
             TypedResults.Ok(await accounts.RegisterAsync(input, token))).WithName("Register");
         anonymous.MapPost("/login", async (LoginRequest input, AccountService accounts, CancellationToken token) =>
@@ -41,7 +40,15 @@ public static class AuthEndpoints
         {
             await accounts.ResendConfirmationAsync(token);
             return TypedResults.Accepted((string?)null);
-        }).RequireRateLimiting(RateLimitPolicy).WithName("ResendConfirmation");
+        }).RequireRateLimiting(TrafficLimits.AuthPolicy).WithName("ResendConfirmation");
+        account.MapPost("/delete-account", async (
+            DeleteAccountRequest input,
+            AccountService accounts,
+            CancellationToken token) =>
+        {
+            await accounts.DeleteAsync(input, token);
+            return TypedResults.NoContent();
+        }).RequireRateLimiting(TrafficLimits.AuthPolicy).WithName("DeleteAccount");
     }
 
     private static async Task<Results<Ok<AccountDto>, UnauthorizedHttpResult>> GetCurrentAsync(

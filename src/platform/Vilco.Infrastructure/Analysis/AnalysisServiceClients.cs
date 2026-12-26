@@ -1,8 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Vilco.Application.Analysis;
 using Vilco.Domain.Analysis;
+using Vilco.Domain.Operations;
+using Vilco.Infrastructure.Observability;
 using Vilco.Infrastructure.Persistence;
 
 namespace Vilco.Infrastructure.Analysis;
@@ -96,6 +99,24 @@ public sealed class ModelExecutionLog(IServiceScopeFactory scopes) : IModelExecu
         await using var scope = scopes.CreateAsyncScope();
         var database = scope.ServiceProvider.GetRequiredService<VilcoDbContext>();
         database.ModelExecutions.AddRange(executions);
+        var projectIds = executions.Select(execution => execution.ProjectId).Distinct().ToList();
+        var organizations = await database.Projects.IgnoreQueryFilters()
+            .Where(project => projectIds.Contains(project.Id))
+            .ToDictionaryAsync(project => project.Id, project => project.OrganizationId, cancellationToken);
+        database.UsageRecords.AddRange(executions.Select(execution => new UsageRecord
+        {
+            OrganizationId = organizations[execution.ProjectId],
+            ProjectId = execution.ProjectId,
+            SubjectId = execution.RunId,
+            Operation = UsageOperations.Ai,
+            Quantity = execution.InputTokens + execution.OutputTokens,
+            EstimatedCostUsd = execution.EstimatedCostUsd,
+            OccurredAtUtc = execution.OccurredAtUtc,
+        }));
         await database.SaveChangesAsync(cancellationToken);
+        foreach (var execution in executions)
+        {
+            Telemetry.AiCalled(execution.Provider, execution.Model, execution.Outcome, execution.EstimatedCostUsd);
+        }
     }
 }

@@ -1,3 +1,4 @@
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -5,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Vilco.Application.Analysis;
 using Vilco.Application.Blueprints;
 using Vilco.Application.Common;
@@ -14,11 +16,13 @@ using Vilco.Application.Jobs;
 using Vilco.Application.Organizations;
 using Vilco.Application.Projects;
 using Vilco.Application.Requirements;
+using Vilco.Application.Usage;
 using Vilco.Infrastructure.Analysis;
 using Vilco.Infrastructure.Background;
 using Vilco.Infrastructure.Generation;
 using Vilco.Infrastructure.Identity;
 using Vilco.Infrastructure.Messaging;
+using Vilco.Infrastructure.Observability;
 using Vilco.Infrastructure.Persistence;
 using Vilco.Infrastructure.Storage;
 
@@ -41,10 +45,16 @@ public static class DependencyInjection
         services.AddScoped<ActivityRecorder>();
         services.AddScoped<OrganizationService>();
         services.AddScoped<ProjectService>();
+        services.AddScoped<DeletionService>();
+        services.AddScoped<UsageService>();
+        services.AddScoped<MaintenanceService>();
+        services.AddSingleton(configuration.GetSection("Quotas").Get<QuotaLimits>() ?? new QuotaLimits());
+        services.AddSingleton(configuration.GetSection("Retention").Get<RetentionOptions>() ?? new RetentionOptions());
         services.AddScoped<DesignAssetService>();
         services.AddScoped<JobService>();
         services.AddScoped<IJobHandler, VerifyAssetHandler>();
         services.AddScoped<IJobHandler, PurgeAssetHandler>();
+        services.AddScoped<IJobHandler, PurgeProjectHandler>();
         services.AddScoped<AnalysisService>();
         services.AddScoped<ReviewedDesignReader>();
         services.AddScoped<RequirementService>();
@@ -68,6 +78,7 @@ public static class DependencyInjection
         AddAnalysisServices(services, configuration);
         AddDependencyScan(services, configuration);
         AddWorkers(services, configuration);
+        services.AddVilcoTelemetry(configuration);
 
         services.AddHealthChecks()
             .AddDbContextCheck<VilcoDbContext>("database", tags: ["ready"])
@@ -106,19 +117,55 @@ public static class DependencyInjection
         if (configuration["DataProtection:KeysDirectory"] is { Length: > 0 } keysDirectory)
         {
             protection.PersistKeysToFileSystem(new DirectoryInfo(keysDirectory));
+            if (configuration["DataProtection:CertificatePath"] is { Length: > 0 } certificatePath)
+            {
+                protection.ProtectKeysWithCertificate(X509CertificateLoader.LoadPkcs12FromFile(
+                    certificatePath,
+                    configuration["DataProtection:CertificatePassword"]));
+            }
         }
 
-        var provider = configuration["Email:Provider"];
-        if (provider != "Pickup" || !AllowsLocalProviders(environment))
+        AddEmail(services, configuration, environment);
+    }
+
+    private static void AddEmail(
+        IServiceCollection services,
+        IConfiguration configuration,
+        IHostEnvironment environment)
+    {
+        var publicUrl = Required(configuration, "App:PublicUrl");
+        switch (configuration["Email:Provider"])
         {
-            throw new InvalidOperationException(
-                $"Email provider '{provider}' is not available in {environment.EnvironmentName}.");
-        }
+            case "Smtp":
+                Required(configuration, "Email:Smtp:Host");
+                Required(configuration, "Email:Smtp:From");
+                var options = configuration.GetSection("Email:Smtp").Get<SmtpOptions>()!;
+                if (options.AllowUnencrypted && !AllowsLocalProviders(environment))
+                {
+                    throw new InvalidOperationException("Email needs an encrypted connection outside development.");
+                }
 
-        services.AddSingleton<IAccountEmailSender>(services => new PickupDirectoryEmailSender(
-            Path.Combine(environment.ContentRootPath, Required(configuration, "Email:PickupDirectory")),
-            Required(configuration, "App:PublicUrl"),
-            services.GetRequiredService<TimeProvider>()));
+                services.AddSingleton(options);
+                services.AddSingleton(provider => new SmtpEmailSender(
+                    options,
+                    publicUrl,
+                    provider.GetRequiredService<ILogger<SmtpEmailSender>>()));
+                services.AddSingleton<IAccountEmailSender>(provider => provider.GetRequiredService<SmtpEmailSender>());
+                services.AddHostedService(provider => provider.GetRequiredService<SmtpEmailSender>());
+                break;
+            case "Pickup" when AllowsLocalProviders(environment):
+                var directory = Path.Combine(
+                    environment.ContentRootPath,
+                    Required(configuration, "Email:PickupDirectory"));
+                services.AddSingleton<IAccountEmailSender>(provider => new PickupDirectoryEmailSender(
+                    directory,
+                    publicUrl,
+                    provider.GetRequiredService<TimeProvider>()));
+                break;
+            case var other:
+                throw new InvalidOperationException(
+                    $"Email provider '{other}' is not available in {environment.EnvironmentName}.");
+        }
     }
 
     private static void AddStorage(

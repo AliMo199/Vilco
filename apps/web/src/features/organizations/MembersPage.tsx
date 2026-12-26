@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SubmitEvent } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { Button, ErrorNotice, Loading, Notice, PageHeading, SelectField, TextField } from "../../components/ui";
 import { api, ApiError } from "../../lib/api";
 import { useOrganizations, useSession } from "../../lib/session";
@@ -59,7 +59,16 @@ export function MembersPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeading title={`${organization?.name ?? "Organization"} members`} />
+      <PageHeading title={`${organization?.name ?? "Organization"} members`}>
+        {hasRole(actorRole, "Member") && (
+          <Link
+            className="text-sm font-medium text-accent underline underline-offset-2"
+            to={`/organizations/${organizationId}/usage`}
+          >
+            Usage and limits
+          </Link>
+        )}
+      </PageHeading>
       {change.isError && <ErrorNotice error={change.error} />}
       <ul className="divide-y divide-line rounded-lg border border-line bg-white">
         {members.data.map((member) => {

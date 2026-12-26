@@ -53,6 +53,8 @@ public interface IVilcoDbContext
 
     DbSet<QualityIssue> QualityIssues { get; }
 
+    DbSet<UsageRecord> UsageRecords { get; }
+
     DbSet<PlatformJob> Jobs { get; }
 
     DbSet<OutboxMessage> OutboxMessages { get; }
@@ -91,6 +93,9 @@ public interface IObjectStorage
 
     /// <summary>Succeeds when the object is already gone.</summary>
     Task DeleteAsync(string key, CancellationToken cancellationToken);
+
+    /// <summary>Deletes every object whose key starts with the prefix, which must end with a slash.</summary>
+    Task DeletePrefixAsync(string prefix, CancellationToken cancellationToken);
 
     Task CheckAsync(CancellationToken cancellationToken);
 }
