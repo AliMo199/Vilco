@@ -2,6 +2,7 @@
 
 import base64
 import io
+import os
 from collections import Counter
 
 import pytest
@@ -59,6 +60,10 @@ def reader() -> TextReader:
 @pytest.fixture(scope="module")
 def sign_in(reader: TextReader) -> ScreenObservations:
     return observe(draw_sign_in(), reader)
+
+
+def test_telemetry_of_the_text_reader_is_off() -> None:
+    assert os.environ["ORT_DISABLE_TELEMETRY"] == "1"
 
 
 def test_reads_every_label_including_white_text_on_a_button(sign_in: ScreenObservations) -> None:
